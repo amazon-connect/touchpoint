@@ -6,6 +6,7 @@ import {
   type VoiceHandler,
   type VoiceState,
 } from "../voice";
+import { useCopy } from "../utils/useCopy";
 import { Close, ScreenShare } from "./ui/Icons";
 import { TextButton } from "./ui/TextButton";
 
@@ -21,7 +22,22 @@ export interface ScreenShareControl {
   start: () => void;
   /** Stop sharing. */
   stop: () => void;
+  /**
+   * What the agent sees: the whole `screen` (voice screen share, the default) or only
+   * this `page` (cobrowse on a chat).
+   */
+  kind?: "screen" | "page";
 }
+
+// English fallback used when `copy.cobrowse` is not provided.
+const DEFAULT_COBROWSE_COPY = {
+  request: "Your agent would like to see this page",
+  share: "Share this page",
+  starting: "Starting to share this page…",
+  sharing: "Your agent can see this page",
+  stop: "Stop sharing",
+  failed: "Sharing this page failed. Try again.",
+} satisfies NonNullable<ReturnType<typeof useCopy>["cobrowse"]>;
 
 /**
  * Builds a {@link ScreenShareControl} from a live voice session.
@@ -57,6 +73,8 @@ export const ScreenShareConsent: FC<{
   className?: string;
 }> = ({ control, className }) => {
   const sharing = control.state === "sharing";
+  const cobrowseCopy = useCopy().cobrowse ?? DEFAULT_COBROWSE_COPY;
+  const page = control.kind === "page";
   return (
     <div
       role="status"
@@ -67,26 +85,34 @@ export const ScreenShareConsent: FC<{
       )}
     >
       <span className="text-base">
-        {sharing
-          ? "Your agent can see your screen"
-          : control.state === "starting"
-            ? "Starting screen share…"
-            : control.error === "denied"
-              ? "Screen sharing was blocked. Allow it in your browser to try again."
-              : control.error === "failed"
-                ? "Screen sharing failed. Try again."
-                : "Your agent would like to see your screen"}
+        {page
+          ? sharing
+            ? cobrowseCopy.sharing
+            : control.state === "starting"
+              ? cobrowseCopy.starting
+              : control.error != null
+                ? cobrowseCopy.failed
+                : cobrowseCopy.request
+          : sharing
+            ? "Your agent can see your screen"
+            : control.state === "starting"
+              ? "Starting screen share…"
+              : control.error === "denied"
+                ? "Screen sharing was blocked. Allow it in your browser to try again."
+                : control.error === "failed"
+                  ? "Screen sharing failed. Try again."
+                  : "Your agent would like to see your screen"}
       </span>
       {sharing ? (
         <TextButton
-          label="Stop sharing"
+          label={page ? cobrowseCopy.stop : "Stop sharing"}
           Icon={Close}
           type="error"
           onClick={control.stop}
         />
       ) : control.state === "available" ? (
         <TextButton
-          label="Share screen"
+          label={page ? cobrowseCopy.share : "Share screen"}
           Icon={ScreenShare}
           type="main"
           onClick={control.start}

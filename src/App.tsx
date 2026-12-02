@@ -18,6 +18,7 @@ import {
   type ApplicationResponse,
 } from "./core";
 import { clsx } from "clsx";
+import type { CobrowseController, CobrowseState } from "./connect/cobrowse";
 import { findLastIndex } from "ramda";
 
 import { ProviderStack } from "./ProviderStack";
@@ -302,6 +303,31 @@ const App = forwardRef<AppRef, Props>((props, ref) => {
       chatEnabled,
     ],
   );
+
+  // Cobrowse on a text chat drives the same consent prompt as voice screen share.
+  useEffect(() => {
+    const cobrowse = (
+      handler as ConnectConversationHandler & {
+        cobrowse?: CobrowseController | null;
+      }
+    ).cobrowse;
+    if (cobrowse == null || !chatEnabled) return;
+    const toControl = (next: CobrowseState): ScreenShareControl => ({
+      state: next.state,
+      error: next.error,
+      start: () => void cobrowse.start(),
+      stop: () => void cobrowse.stop(),
+      kind: "page",
+    });
+    setScreenShare(toControl(cobrowse.getState()));
+    const unsubscribe = cobrowse.subscribe((next) =>
+      setScreenShare(toControl(next)),
+    );
+    return () => {
+      unsubscribe();
+      setScreenShare(null);
+    };
+  }, [handler, chatEnabled]);
 
   const conversationId = handler.currentConversationId();
 

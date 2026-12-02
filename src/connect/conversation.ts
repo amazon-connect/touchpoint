@@ -18,6 +18,16 @@ import {
   ResponseType,
 } from "../core";
 import "amazon-connect-chatjs";
+import {
+  capabilityDisabledContentType,
+  capabilityEnabledContentType,
+  createCobrowseConnection,
+  createCobrowseController,
+  describeCobrowseEnabled,
+  isCobrowseCapability,
+  type CobrowseController,
+  type ConnectCobrowseConfig,
+} from "./cobrowse";
 import { openLiveSyncSocket } from "./liveSync";
 
 /**
@@ -87,6 +97,8 @@ export interface ConnectChatConfig {
    * See the AmazonConnectChatJS documentation for available options.
    */
   globalConfig?: Record<string, unknown>;
+  /** Cobrowse on the chat contact, with the host-provided cobrowse SDK. */
+  cobrowse?: ConnectCobrowseConfig;
   /**
    * Optional Live Sync action-socket connection. When provided, the handler opens the
    * receive-only Voice+ socket and emits each pushed action as a `voicePlusCommand` event.
@@ -527,6 +539,26 @@ export const createConnectChatConversation = (
     voicePlusCommand: [],
   };
 
+  // The current chat's participant token, for the COBROWSE participant connection.
+  let resolvedParticipantToken: string | undefined;
+  const cobrowse: CobrowseController | null =
+    config.cobrowse != null
+      ? createCobrowseController(config.cobrowse, () => {
+          const endpoint = config.globalConfig?.endpoint;
+          if (
+            typeof endpoint !== "string" ||
+            resolvedParticipantToken == null
+          ) {
+            return Promise.reject(
+              new Error(
+                "Cobrowse needs the participant token and endpoint; with a customChatClient, set cobrowse.createConnection",
+              ),
+            );
+          }
+          return createCobrowseConnection(endpoint, resolvedParticipantToken);
+        })
+      : null;
+
   const setInterimMessage = (message?: string): void => {
     currentInterimMessage = message;
     eventListeners.interimMessage.forEach((listener) => listener(message));
@@ -820,6 +852,7 @@ export const createConnectChatConversation = (
     setInterimMessage(copy.thinking);
 
     resolvedContactId = details.contactId;
+    resolvedParticipantToken = details.participantToken;
     // Collocated Live Sync: use this chat's contact ID when none was configured.
     openLiveSync(resolvedContactId);
 
@@ -851,6 +884,8 @@ export const createConnectChatConversation = (
     // becomes a no-op so a stale session can't mutate the new conversation.
     const generation = sessionGeneration;
     const isStale = (): boolean => generation !== sessionGeneration;
+    // DescribeContact once per chat session (ChatJS can report the connection twice).
+    let cobrowseStateChecked = false;
 
     chatSession.onMessage((event: any) => {
       if (isStale()) return;
@@ -858,9 +893,21 @@ export const createConnectChatConversation = (
       if (data == null) return;
 
       const participantRole = data.ParticipantRole;
-      if (participantRole === "CUSTOMER") return;
-
       const contentType: string = data.ContentType ?? "";
+
+      // The agent turned cobrowse on or off for this contact. Checked before the
+      // customer-echo filter below, since the event's participant role isn't documented.
+      if (
+        contentType === capabilityEnabledContentType ||
+        contentType === capabilityDisabledContentType
+      ) {
+        if (cobrowse != null && isCobrowseCapability(data.Content)) {
+          cobrowse.setCapability(contentType === capabilityEnabledContentType);
+        }
+        return;
+      }
+
+      if (participantRole === "CUSTOMER") return;
 
       // Note: ChatJS's messageReceipts feature (enabled by default) sends the
       // delivered/read acknowledgements for inbound messages on its own — we must
@@ -986,9 +1033,44 @@ export const createConnectChatConversation = (
       }
     });
 
+    // ChatJS 5.x delivers the capability events through onMessage (above). Newer ChatJS
+    // routes them to dedicated subscriptions instead, so listen there too when present.
+    if (cobrowse != null) {
+      const onCapability =
+        (enabled: boolean) =>
+        (event: any): void => {
+          if (isStale()) return;
+          if (isCobrowseCapability(event?.data?.Content)) {
+            cobrowse.setCapability(enabled);
+          }
+        };
+      chatSession.onContactCapabilityEnabled?.(onCapability(true));
+      chatSession.onContactCapabilityDisabled?.(onCapability(false));
+    }
+
     chatSession.onConnectionEstablished(() => {
       if (isStale()) return;
       connected = true;
+      // After a reload or reconnect the agent may already have cobrowse on; the
+      // enabled event was sent before this connection existed.
+      const endpoint = config.globalConfig?.endpoint;
+      const connectionToken =
+        chatSession?.getChatDetails?.()?.connectionDetails?.connectionToken;
+      if (
+        cobrowse != null &&
+        !cobrowseStateChecked &&
+        typeof endpoint === "string" &&
+        typeof connectionToken === "string"
+      ) {
+        cobrowseStateChecked = true;
+        describeCobrowseEnabled(endpoint, connectionToken)
+          .then((enabled) => {
+            if (!isStale() && enabled) cobrowse.setCapability(true);
+          })
+          .catch(() => {
+            // Best effort: the live capability events still drive cobrowse.
+          });
+      }
     });
 
     chatSession.onConnectionBroken(() => {
@@ -1042,6 +1124,7 @@ export const createConnectChatConversation = (
     chatSession.onEnded(() => {
       if (isStale()) return;
       connected = false;
+      cobrowse?.destroy();
       if (!ended) {
         ended = true;
         setInterimMessage(undefined);
@@ -1522,6 +1605,8 @@ export const createConnectChatConversation = (
     startWebRtcContact: () => Promise<WebRtcConnectionData>;
     /** Whether the Connect config allows screen sharing over WebRTC. */
     screenShareEnabled: boolean;
+    /** Cobrowse on the chat contact, when configured. */
+    cobrowse: CobrowseController | null;
     sendStep: (params: {
       stepId: string;
       scriptId: string;
@@ -1646,6 +1731,7 @@ export const createConnectChatConversation = (
       // (and possibly other) callbacks asynchronously, which would otherwise re-append
       // the "Conversation has ended" notice into the freshly-cleared conversation.
       sessionGeneration += 1;
+      cobrowse?.destroy();
       if (options?.clearResponses) {
         responses = [];
       }
@@ -1804,6 +1890,8 @@ export const createConnectChatConversation = (
     },
 
     screenShareEnabled: config.screenShare === true,
+
+    cobrowse,
 
     // Resolves the WebRTC connection data (Chime Meeting + Attendee) used to open a voice
     // session, via the configured StartWebRTCContact proxy.
