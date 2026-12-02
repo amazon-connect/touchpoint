@@ -55,7 +55,7 @@ export interface ConnectChatConfig {
    * Resolves the WebRTC connection data (from StartWebRTCContact) used for voice input.
    * Only needed for `voice`/`voiceMini`.
    */
-  voiceDetails?: () => Promise<WebRtcConnectionData>;
+  voiceDetails?: WebRtcConnectionData | (() => Promise<WebRtcConnectionData>);
   /**
    * Whether the WebRTC contact may carry a screen share (the agent starts it).
    * Requested from the StartWebRTCContact proxy.
@@ -1901,10 +1901,13 @@ export const createConnectChatConversation = (
     startWebRtcContact: async (): Promise<WebRtcConnectionData> => {
       if (config.voiceDetails == null) {
         throw new Error(
-          "Voice is not configured: set `voiceEndpoint` in the Connect config.",
+          "Voice is not configured: set `voiceEndpoint` or `voiceDetails` in the Connect config.",
         );
       }
-      const data = await config.voiceDetails();
+      const data =
+        typeof config.voiceDetails === "function"
+          ? await config.voiceDetails()
+          : config.voiceDetails;
       resolvedContactId = data.contactId ?? resolvedContactId;
       // Collocated Live Sync: use this voice contact's ID when none was configured.
       openLiveSync(data.contactId);
