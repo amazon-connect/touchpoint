@@ -21,7 +21,7 @@ export { CONNECTING_INTERIM_MESSAGE, ChatClient } from "./conversation";
 export type {
   CobrowseMeeting,
   CobrowseSdk,
-  CobrowseSessionLike,
+  CobrowseSdkSession,
   ConnectCobrowseConfig,
 } from "./cobrowse";
 import type { ConnectCobrowseConfig } from "./cobrowse";

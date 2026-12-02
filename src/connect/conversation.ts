@@ -22,10 +22,10 @@ import {
   capabilityDisabledContentType,
   capabilityEnabledContentType,
   createCobrowseConnection,
-  createCobrowseController,
+  createCobrowse,
   describeCobrowseEnabled,
   isCobrowseCapability,
-  type CobrowseController,
+  type Cobrowse,
   type ConnectCobrowseConfig,
 } from "./cobrowse";
 import { openLiveSyncSocket } from "./liveSync";
@@ -433,7 +433,10 @@ type UnsupportedConnectHandlerMethods =
 export type ConnectConversationHandler = Omit<
   ConversationHandler,
   UnsupportedConnectHandlerMethods
->;
+> & {
+  /** Cobrowse on the chat contact; absent on non-Connect handlers, null when not configured. */
+  cobrowse?: Cobrowse | null;
+};
 
 /**
  * State of an Amazon Connect chat authentication session (the "Authenticate
@@ -541,9 +544,9 @@ export const createConnectChatConversation = (
 
   // The current chat's participant token, for the COBROWSE participant connection.
   let resolvedParticipantToken: string | undefined;
-  const cobrowse: CobrowseController | null =
+  const cobrowse: Cobrowse | null =
     config.cobrowse != null
-      ? createCobrowseController(config.cobrowse, () => {
+      ? createCobrowse(config.cobrowse, () => {
           const endpoint = config.globalConfig?.endpoint;
           if (
             typeof endpoint !== "string" ||
@@ -1124,7 +1127,7 @@ export const createConnectChatConversation = (
     chatSession.onEnded(() => {
       if (isStale()) return;
       connected = false;
-      cobrowse?.destroy();
+      cobrowse?.reset();
       if (!ended) {
         ended = true;
         setInterimMessage(undefined);
@@ -1606,7 +1609,7 @@ export const createConnectChatConversation = (
     /** Whether the Connect config allows screen sharing over WebRTC. */
     screenShareEnabled: boolean;
     /** Cobrowse on the chat contact, when configured. */
-    cobrowse: CobrowseController | null;
+    cobrowse: Cobrowse | null;
     sendStep: (params: {
       stepId: string;
       scriptId: string;
@@ -1731,7 +1734,7 @@ export const createConnectChatConversation = (
       // (and possibly other) callbacks asynchronously, which would otherwise re-append
       // the "Conversation has ended" notice into the freshly-cleared conversation.
       sessionGeneration += 1;
-      cobrowse?.destroy();
+      cobrowse?.reset();
       if (options?.clearResponses) {
         responses = [];
       }

@@ -4,7 +4,7 @@ import {
   capabilityDisabledContentType,
   capabilityEnabledContentType,
   createCobrowseConnection,
-  createCobrowseController,
+  createCobrowse,
   describeCobrowseEnabled,
   isCobrowseCapability,
   type CobrowseMeeting,
@@ -53,24 +53,23 @@ describe("isCobrowseCapability", () => {
   });
 });
 
-describe("createCobrowseController", () => {
+describe("createCobrowse", () => {
   it("offers cobrowse only after the agent enables it, then shares on consent", async () => {
     const { sdk, sessions } = fakeSdk();
-    const controller = createCobrowseController(
-      { sdk, maskSelectors: ".pii" },
-      () => Promise.resolve(meeting),
+    const cobrowse = createCobrowse({ sdk, maskSelectors: ".pii" }, () =>
+      Promise.resolve(meeting),
     );
     const seen: string[] = [];
-    controller.subscribe((s) => seen.push(s.state));
+    cobrowse.subscribe((s) => seen.push(s.state));
 
-    await controller.start();
-    expect(controller.getState().state).toBe("unavailable");
+    await cobrowse.start();
+    expect(cobrowse.getState().state).toBe("unavailable");
 
-    controller.setCapability(true);
-    expect(controller.getState().state).toBe("available");
+    cobrowse.setCapability(true);
+    expect(cobrowse.getState().state).toBe("available");
 
-    await controller.start();
-    expect(controller.getState().state).toBe("sharing");
+    await cobrowse.start();
+    expect(cobrowse.getState().state).toBe("sharing");
     expect(seen).toEqual(["available", "starting", "sharing"]);
     expect(sessions).toHaveLength(1);
     expect(sessions[0].options).toEqual({ connectionData: meeting });
@@ -83,60 +82,52 @@ describe("createCobrowseController", () => {
     const { sdk, sessions } = fakeSdk();
     const fallback = vi.fn(() => Promise.resolve(meeting));
     const hostMeeting = { ...meeting, MeetingId: "host" };
-    const controller = createCobrowseController(
+    const cobrowse = createCobrowse(
       { sdk, createConnection: () => Promise.resolve(hostMeeting) },
       fallback,
     );
-    controller.setCapability(true);
-    await controller.start();
+    cobrowse.setCapability(true);
+    await cobrowse.start();
     expect(fallback).not.toHaveBeenCalled();
     expect(sessions[0].options).toEqual({ connectionData: hostMeeting });
   });
 
   it("stopping returns to available while the capability stays on", async () => {
     const { sdk, sessions } = fakeSdk();
-    const controller = createCobrowseController({ sdk }, () =>
-      Promise.resolve(meeting),
-    );
-    controller.setCapability(true);
-    await controller.start();
-    await controller.stop();
-    expect(controller.getState().state).toBe("available");
+    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
+    cobrowse.setCapability(true);
+    await cobrowse.start();
+    await cobrowse.stop();
+    expect(cobrowse.getState().state).toBe("available");
     expect(sessions[0].destroy).toHaveBeenCalled();
   });
 
   it("the agent turning it off tears the session down", async () => {
     const { sdk, sessions } = fakeSdk();
-    const controller = createCobrowseController({ sdk }, () =>
-      Promise.resolve(meeting),
-    );
-    controller.setCapability(true);
-    await controller.start();
-    controller.setCapability(false);
-    expect(controller.getState().state).toBe("unavailable");
+    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
+    cobrowse.setCapability(true);
+    await cobrowse.start();
+    cobrowse.setCapability(false);
+    expect(cobrowse.getState().state).toBe("unavailable");
     expect(sessions[0].destroy).toHaveBeenCalled();
   });
 
   it("a session that stops on its own goes back to available", async () => {
     const { sdk, sessions } = fakeSdk();
-    const controller = createCobrowseController({ sdk }, () =>
-      Promise.resolve(meeting),
-    );
-    controller.setCapability(true);
-    await controller.start();
+    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
+    cobrowse.setCapability(true);
+    await cobrowse.start();
     sessions[0].stopped({ reason: "normal-disconnect" });
-    expect(controller.getState().state).toBe("available");
+    expect(cobrowse.getState().state).toBe("available");
   });
 
   it("a failed start reports the error and offers it again", async () => {
     const { sdk } = fakeSdk({ start: () => Promise.reject(new Error("boom")) });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const controller = createCobrowseController({ sdk }, () =>
-      Promise.resolve(meeting),
-    );
-    controller.setCapability(true);
-    await controller.start();
-    expect(controller.getState()).toEqual({
+    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
+    cobrowse.setCapability(true);
+    await cobrowse.start();
+    expect(cobrowse.getState()).toEqual({
       state: "available",
       error: "failed",
     });
@@ -145,28 +136,26 @@ describe("createCobrowseController", () => {
   it("a start that resolves after the agent turned it off is discarded", async () => {
     const { sdk, sessions } = fakeSdk();
     let release: (m: CobrowseMeeting) => void = () => undefined;
-    const controller = createCobrowseController(
+    const cobrowse = createCobrowse(
       { sdk },
       () => new Promise<CobrowseMeeting>((resolve) => (release = resolve)),
     );
-    controller.setCapability(true);
-    const starting = controller.start();
-    controller.setCapability(false);
+    cobrowse.setCapability(true);
+    const starting = cobrowse.start();
+    cobrowse.setCapability(false);
     release(meeting);
     await starting;
-    expect(controller.getState().state).toBe("unavailable");
+    expect(cobrowse.getState().state).toBe("unavailable");
     expect(sessions).toHaveLength(0);
   });
 
-  it("destroy ends everything", async () => {
+  it("reset ends everything", async () => {
     const { sdk, sessions } = fakeSdk();
-    const controller = createCobrowseController({ sdk }, () =>
-      Promise.resolve(meeting),
-    );
-    controller.setCapability(true);
-    await controller.start();
-    controller.destroy();
-    expect(controller.getState().state).toBe("unavailable");
+    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
+    cobrowse.setCapability(true);
+    await cobrowse.start();
+    cobrowse.reset();
+    expect(cobrowse.getState().state).toBe("unavailable");
     expect(sessions[0].destroy).toHaveBeenCalled();
   });
 });

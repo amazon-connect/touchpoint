@@ -24,8 +24,8 @@ export interface CobrowseMeeting {
   Attendee: { AttendeeId: string; JoinToken: string };
 }
 
-/** The part of a cobrowse session Touchpoint drives. */
-export interface CobrowseSessionLike {
+/** The cobrowse SDK session (`new sdk.DefaultCobrowseSession(...)`), as far as Touchpoint uses it. */
+export interface CobrowseSdkSession {
   /** Connects to signaling. */
   start: () => Promise<void>;
   /** Starts streaming this page. */
@@ -43,7 +43,7 @@ export interface CobrowseSdk {
   /** The cobrowse session class. */
   DefaultCobrowseSession: new (options: {
     connectionData: unknown;
-  }) => CobrowseSessionLike;
+  }) => CobrowseSdkSession;
 }
 
 /**
@@ -98,8 +98,8 @@ export interface CobrowseState {
   error?: "failed";
 }
 
-/** Drives cobrowse for one chat. */
-export interface CobrowseController {
+/** Cobrowse for a chat handler: one instance, {@link Cobrowse.reset} between chats. */
+export interface Cobrowse {
   /** The current state. */
   getState: () => CobrowseState;
   /** Listens for state changes; returns the unsubscribe function. */
@@ -110,8 +110,8 @@ export interface CobrowseController {
   stop: () => Promise<void>;
   /** The agent turned cobrowse on or off. */
   setCapability: (enabled: boolean) => void;
-  /** The chat ended or was reset. */
-  destroy: () => void;
+  /** The chat ended or was reset; clears the capability and any session. */
+  reset: () => void;
 }
 
 /**
@@ -174,14 +174,14 @@ export const describeCobrowseEnabled = async (
  * Creates the cobrowse state machine for one chat.
  * @param config - the host's cobrowse configuration
  * @param createConnection - the default way to get the COBROWSE connection
- * @returns the controller
+ * @returns the cobrowse instance
  */
-export const createCobrowseController = (
+export const createCobrowse = (
   config: ConnectCobrowseConfig,
   createConnection: () => Promise<CobrowseMeeting>,
-): CobrowseController => {
+): Cobrowse => {
   let current: CobrowseState = { state: "unavailable" };
-  let session: CobrowseSessionLike | null = null;
+  let session: CobrowseSdkSession | null = null;
   let capability = false;
   // Bumped on every teardown so a start that resolves late is discarded.
   let generation = 0;
@@ -254,7 +254,7 @@ export const createCobrowseController = (
       teardown();
       set({ state: capability ? "available" : "unavailable" });
     },
-    destroy: () => {
+    reset: () => {
       capability = false;
       teardown();
       set({ state: "unavailable" });

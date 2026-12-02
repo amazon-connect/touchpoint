@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { CobrowseController, CobrowseSdk } from "./cobrowse";
+import type { Cobrowse, CobrowseSdk } from "./cobrowse";
 import { createConnectChatConversation } from "./conversation";
 
 type Handlers = Record<string, (event: any) => void>;
@@ -63,7 +63,7 @@ const setup = async (withCapabilitySubscriptions = false) => {
     globalConfig: { endpoint: "https://participant.example" },
     cobrowse: { sdk },
   }) as unknown as {
-    cobrowse: CobrowseController;
+    cobrowse: Cobrowse;
     subscribe: (fn: (responses: unknown[]) => void) => void;
   };
   await vi.waitFor(() => expect(handlers.message).toBeDefined());
