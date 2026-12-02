@@ -1093,6 +1093,24 @@ export interface Copy {
     status: Record<AuthenticationStatus, string>;
   };
   /**
+   * Copy for cobrowse on a chat (`config.cobrowse`): the agent sees this page, not the
+   * whole screen. Optional — an English default is used when omitted.
+   */
+  cobrowse?: {
+    /** Prompt shown once the agent asks to view the page. */
+    request: string;
+    /** Button that starts sharing. */
+    share: string;
+    /** Shown while sharing starts. */
+    starting: string;
+    /** Shown while the agent can see the page. */
+    sharing: string;
+    /** Button that stops sharing. */
+    stop: string;
+    /** Shown when sharing failed to start. */
+    failed: string;
+  };
+  /**
    * Participant display names shown when `showParticipantInfo` is enabled.
    */
   participants: {

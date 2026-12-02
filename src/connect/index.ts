@@ -18,6 +18,13 @@ export type {
   WebRtcConnectionData,
 } from "./conversation";
 export { CONNECTING_INTERIM_MESSAGE, ChatClient } from "./conversation";
+export type {
+  CobrowseMeeting,
+  CobrowseSdk,
+  CobrowseSdkSession,
+  ConnectCobrowseConfig,
+} from "./cobrowse";
+import type { ConnectCobrowseConfig } from "./cobrowse";
 export { loadViewRenderer, viewRendererScriptUrl } from "./viewRenderer";
 
 /**
@@ -83,6 +90,14 @@ export interface ConnectConfig extends DetailsRequestParams {
    * browser. When provided, `details.participantToken` is optional.
    */
   customChatClient?: ChatClient;
+  /**
+   * Let an Amazon Connect agent cobrowse this page during a `text` chat. The agent
+   * turns it on from their workspace; the customer is then asked to share. Pass the
+   * cobrowse SDK your page loads as `cobrowse.sdk`; Touchpoint does not bundle it.
+   * Your StartChatContact proxy must request
+   * `AllowedCapabilities: { Customer: { Cobrowse: "SEND" } }`.
+   */
+  cobrowse?: ConnectCobrowseConfig;
   /** @hidden */
   stage?: string;
   /**
@@ -173,6 +188,7 @@ export const buildConnectHandler = (
       ? { customChatClient: config.customChatClient }
       : {}),
     globalConfig,
+    ...(config.cobrowse != null ? { cobrowse: config.cobrowse } : {}),
     ...(liveSync != null
       ? {
           liveSync: {
