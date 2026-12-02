@@ -7,6 +7,7 @@ import {
   type ChatDetails,
   type ConnectConversationHandler,
   type DetailsRequestParams,
+  type WebRtcConnectionData,
 } from "./conversation";
 
 export type {
@@ -40,9 +41,14 @@ export interface ConnectConfig extends DetailsRequestParams {
   /**
    * URL of your StartWebRTCContact endpoint (e.g. an API Gateway route) that starts an
    * in-app/web voice call and returns its Chime connection data. Required for the `voice`
-   * and `voiceMini` inputs.
+   * and `voiceMini` inputs unless `voiceDetails` is supplied.
    */
   voiceEndpoint?: string;
+  /**
+   * Pre-obtained WebRTC connection data (from StartWebRTCContact), as an alternative
+   * to `voiceEndpoint`. May be a value or a function returning a promise.
+   */
+  voiceDetails?: WebRtcConnectionData | (() => Promise<WebRtcConnectionData>);
   /**
    * Let an Amazon Connect agent see the customer's screen during a `voice` or
    * `voiceMini` call. The agent starts the share from their workspace; the customer
@@ -135,7 +141,8 @@ export const buildConnectHandler = (
       }));
 
   const voiceDetails =
-    config.voiceEndpoint != null
+    config.voiceDetails ??
+    (config.voiceEndpoint != null
       ? () =>
           fetchWebRtcConnectionData(config.voiceEndpoint ?? "", {
             instanceId: config.instanceId,
@@ -144,7 +151,7 @@ export const buildConnectHandler = (
             contactAttributes: config.contactAttributes,
             screenShare: config.screenShare,
           })
-      : undefined;
+      : undefined);
 
   const region = config.region ?? "us-west-2";
 
