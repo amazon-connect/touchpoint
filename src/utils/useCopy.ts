@@ -5,7 +5,7 @@ import { type Copy } from "../interface";
 // Localized UI copy for the locales the Amazon Connect chat interface supports:
 // de_DE, en_US, es_ES, fr_FR, fr_CA, id_ID, it_IT, ja_JP, ko_KR, pt_BR, zh_CN, zh_TW.
 
-const en: Copy = {
+export const en = {
   escalationAttemptNotice:
     "I'm attempting to transfer your conversation to an agent",
   escalationNotice: "Your conversation has been transferred to an agent",
@@ -33,6 +33,17 @@ const en: Copy = {
       failed: "Authentication failed",
       expired: "Authentication expired",
       cancelled: "Authentication cancelled",
+    },
+  },
+  toolApproval: {
+    needed: "Approval needed",
+    approve: "Approve",
+    deny: "Deny",
+    outcomes: {
+      approved: { title: "Tool use approved", status: "Approved" },
+      declined: { title: "Tool use declined", status: "Declined" },
+      no_decision: { title: "No clear answer", status: "Not approved" },
+      asked_again: { title: "Approval unclear", status: "Unclear" },
     },
   },
   participants: { you: "You", bot: "AI", agent: "Agent" },
@@ -63,7 +74,7 @@ const en: Copy = {
     choice: "{count} option to choose from",
     choices: "{count} options to choose from",
   },
-};
+} satisfies Copy;
 
 const es: Copy = {
   escalationAttemptNotice:

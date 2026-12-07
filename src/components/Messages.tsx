@@ -12,6 +12,7 @@ import {
   type Response,
   type ApplicationMessage,
   type KnowledgeBaseResponseSource,
+  ApplicationMessageType,
   ParticipantRole,
   ResponseType,
 } from "../core";
@@ -53,6 +54,7 @@ import {
 } from "./ui/GuideCard";
 import { type CustomStyle } from "../utils/customStyle";
 import { Banner } from "./ui/Banner";
+import { isApprovalQuestion } from "./defaultModalities/ToolApproval";
 
 export interface MessagesProps {
   interimMessage?: string;
@@ -555,6 +557,7 @@ export const Messages: FC<MessagesProps> = ({
   className,
   enabled,
 }) => {
+  const { User } = useIcons();
   const containerRef = useRef<HTMLDivElement | null>(null);
 
   // The guide currently opened into its full-view modal, if any.
@@ -876,6 +879,29 @@ export const Messages: FC<MessagesProps> = ({
                     ref={isLast ? lastApplicationMessageRef : undefined}
                   >
                     {response.payload.messages.map((message, messageIndex) => {
+                      // The approval card already asks this question.
+                      if (
+                        isApprovalQuestion(
+                          response.payload.modalities,
+                          message.text,
+                        )
+                      ) {
+                        return null;
+                      }
+                      if (
+                        message.type === ApplicationMessageType.Control &&
+                        message.text.trim() !== ""
+                      ) {
+                        return (
+                          <div
+                            key={messageIndex}
+                            className="flex items-center justify-center gap-1 px-3 py-2 text-sm text-primary-60"
+                          >
+                            <User size={12} />
+                            <span>{message.text}</span>
+                          </div>
+                        );
+                      }
                       return (
                         <div key={messageIndex} className="text-base">
                           <SafeMarkdown

@@ -351,4 +351,76 @@ export const responses: Response[] = [
     participantRole: ParticipantRole.Application,
     participantName: "BOT",
   },
+  {
+    type: ResponseType.User,
+    receivedAt: 1793886896000,
+    payload: {
+      type: "text",
+      text: "Change my flight to Friday and cancel the hotel",
+    },
+    status: "sent",
+    statusToken: "msg-3",
+  },
+  {
+    type: ResponseType.Application,
+    receivedAt: 1793886896800,
+    payload: {
+      conversationId: "178939c2-02af-4b09-a568-96c5c0c2e996",
+      messages: [
+        {
+          text: "Before I change your flight, I need your approval.",
+          choices: [],
+        },
+      ],
+      modalities: {
+        ToolApproval: {
+          approvalId: "approval-1",
+          toolName: "change_flight",
+          message: "Change flight AB123 to Friday, 14:30? A $40 fee applies.",
+        },
+      },
+      metadata: {
+        uploadUrls: [],
+      },
+    },
+    participantRole: ParticipantRole.Application,
+    participantName: "BOT",
+  },
+  {
+    type: ResponseType.User,
+    receivedAt: 1793886898000,
+    payload: {
+      type: "structured",
+      toolApproval: { approvalId: "approval-1", approved: true },
+      utterance: "Approve",
+    },
+    status: "sent",
+    statusToken: "msg-4",
+  },
+  {
+    type: ResponseType.Application,
+    receivedAt: 1793886898500,
+    payload: {
+      conversationId: "178939c2-02af-4b09-a568-96c5c0c2e996",
+      messages: [
+        {
+          text: "Done, your flight is now on Friday. Should I also cancel the hotel?",
+          choices: [],
+        },
+      ],
+      modalities: {
+        ToolApprovalResult: { approvalId: "approval-1", outcome: "approved" },
+        ToolApproval: {
+          approvalId: "approval-2",
+          toolName: "cancel_hotel",
+          message: "Cancel your hotel booking at Seaside Inn?",
+        },
+      },
+      metadata: {
+        uploadUrls: [],
+      },
+    },
+    participantRole: ParticipantRole.Application,
+    participantName: "BOT",
+  },
 ];
