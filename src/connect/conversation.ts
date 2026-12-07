@@ -1228,7 +1228,11 @@ export const createConnectChatConversation = (
         if (modalityPayload?.type === "message") {
           const choices = modalityPayload?.choices;
           const messages = [
-            { text: modalityPayload?.message, choices: choices ?? [] },
+            {
+              text: modalityPayload?.message,
+              choices: choices ?? [],
+              multiSelect: modalityPayload?.multiSelect,
+            },
           ];
           const modalities = modalityPayload?.modalities;
           const newResponse: Response = {
