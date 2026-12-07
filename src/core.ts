@@ -470,6 +470,55 @@ export interface ApplicationResponsePayload {
 export type ModalityPayloads = Record<string, any>;
 
 /**
+ * The payload of the `ToolApproval` modality: the application asks the user to approve or
+ * decline an action before it goes ahead. Answer with {@link StructuredRequest.toolApproval}.
+ */
+export interface ToolApprovalPayload {
+  /**
+   * Identifies the approval request. Echo it back in the answer.
+   */
+  approvalId: string;
+  /**
+   * The tool the application wants to use.
+   */
+  toolName?: string;
+  /**
+   * The question to put to the user.
+   */
+  message?: string;
+  /**
+   * The `approvalId` of an earlier request this one supersedes, because the user's answer to it
+   * was unclear.
+   */
+  replaces?: string;
+  /**
+   * The answers on offer. When omitted, a plain approve/deny pair is shown.
+   */
+  actions?: Array<{
+    /** Identifies the action. */
+    id: string;
+    /** What the button says; also sent as the user's utterance. */
+    label: string;
+    /** Whether choosing this action approves the tool use. */
+    approved: boolean;
+  }>;
+}
+
+/**
+ * The payload of the `ToolApprovalResult` modality: how an approval request was settled.
+ */
+export interface ToolApprovalResultPayload {
+  /**
+   * The request this settles.
+   */
+  approvalId: string;
+  /**
+   * How it was settled. Unknown values are treated as `"no_decision"`.
+   */
+  outcome: "approved" | "declined" | "no_decision";
+}
+
+/**
  * Global state about the current conversation
  * as well as whether the client should poll for more application responses.
  */
@@ -554,6 +603,21 @@ export interface ApplicationMessageMetadata {
 }
 
 /**
+ * The kind of an {@link ApplicationMessage}: {@link ApplicationMessageType.Text} for ordinary messages,
+ * {@link ApplicationMessageType.Control} for status lines about the conversation itself.
+ */
+export enum ApplicationMessageType {
+  /**
+   * An ordinary message from the application
+   */
+  Text = "text",
+  /**
+   * A status line about the conversation itself
+   */
+  Control = "control",
+}
+
+/**
  * A message from the application, as well as any choices the user can make.
  */
 export interface ApplicationMessage {
@@ -570,6 +634,12 @@ export interface ApplicationMessage {
    * The body of the message. Show this to the user.
    */
   text: string;
+  /**
+   * The kind of message. `"control"` messages are status lines about the conversation itself
+   * (for example, a handoff between participants) rather than something the application says
+   * to the user. Absent for ordinary messages.
+   */
+  type?: ApplicationMessageType;
   /**
    * A selection of choices to show to the user. They may choose one of them, or several when the message is `multiSelect`.
    */
@@ -905,6 +975,15 @@ export interface StructuredRequest {
    * The slots to populate
    */
   slots?: SlotsRecordOrArray;
+  /**
+   * The answer to a `ToolApproval` modality.
+   */
+  toolApproval?: {
+    /** The `approvalId` of the request being answered. */
+    approvalId: string;
+    /** Whether the tool use is approved. */
+    approved: boolean;
+  };
   /**
    * Upload ID
    */

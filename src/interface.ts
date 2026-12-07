@@ -1111,6 +1111,28 @@ export interface Copy {
     failed: string;
   };
   /**
+   * Copy for the tool approval card (`ToolApproval` modality). Optional — an English
+   * default is used when omitted.
+   */
+  toolApproval?: {
+    /** Label above an open approval request. */
+    needed: string;
+    /** Default label of the approving action, when the request offers none of its own. */
+    approve: string;
+    /** Default label of the declining action, when the request offers none of its own. */
+    deny: string;
+    /** Title and status of a settled request, by outcome. */
+    outcomes: Record<
+      "approved" | "declined" | "no_decision" | "asked_again",
+      {
+        /** Collapsed header of the settled card. */
+        title: string;
+        /** Status line shown in the expanded card. */
+        status: string;
+      }
+    >;
+  };
+  /**
    * Participant display names shown when `showParticipantInfo` is enabled.
    */
   participants: {
