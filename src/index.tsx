@@ -24,6 +24,8 @@ import type {
   TouchpointVisualConfiguration,
 } from "./interface";
 
+export { type Copy } from "./interface";
+
 /**
  * If you wish to build custom modalities using JSX, you will want to
  *

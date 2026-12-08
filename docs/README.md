@@ -15,7 +15,7 @@ from it — there is no separate adapter to wire up.
 ##### instanceId?
 
 ```ts
-optional instanceId?: string;
+instanceId?: string;
 ```
 
 Connect instance ID
@@ -27,7 +27,7 @@ Connect instance ID
 ##### contactFlowId?
 
 ```ts
-optional contactFlowId?: string;
+contactFlowId?: string;
 ```
 
 Contact flow ID to use
@@ -39,7 +39,7 @@ Contact flow ID to use
 ##### participantDisplayName?
 
 ```ts
-optional participantDisplayName?: string;
+participantDisplayName?: string;
 ```
 
 Customer display name
@@ -51,7 +51,7 @@ Customer display name
 ##### contactAttributes?
 
 ```ts
-optional contactAttributes?: Record<string, string>;
+contactAttributes?: Record<string, string>;
 ```
 
 Contact attributes passed to the contact flow
@@ -63,7 +63,7 @@ Contact attributes passed to the contact flow
 ##### supportedMessagingContentTypes?
 
 ```ts
-optional supportedMessagingContentTypes?: string[];
+supportedMessagingContentTypes?: string[];
 ```
 
 Content types the chat participant supports receiving.
@@ -76,7 +76,7 @@ Defaults to text/plain, text/markdown, application/json, and interactive message
 ##### chatEndpoint?
 
 ```ts
-optional chatEndpoint?: string;
+chatEndpoint?: string;
 ```
 
 URL of your StartChatContact endpoint (e.g. an API Gateway route) that
@@ -85,7 +85,7 @@ mints a participant token. Required for chat unless `details` is supplied.
 ##### details?
 
 ```ts
-optional details?:
+details?:
   | ChatDetails
   | (() => Promise<ChatDetails>);
 ```
@@ -96,17 +96,47 @@ value or a function returning a promise.
 ##### voiceEndpoint?
 
 ```ts
-optional voiceEndpoint?: string;
+voiceEndpoint?: string;
 ```
 
 URL of your StartWebRTCContact endpoint (e.g. an API Gateway route) that starts an
 in-app/web voice call and returns its Chime connection data. Required for the `voice`
-and `voiceMini` inputs.
+and `voiceMini` inputs unless `voiceDetails` is supplied.
+
+##### voiceDetails?
+
+```ts
+voiceDetails?: WebRtcConnectionData | (() => Promise<WebRtcConnectionData>);
+```
+
+Pre-obtained WebRTC connection data (from StartWebRTCContact), as an alternative
+to `voiceEndpoint`. May be a value or a function returning a promise.
+
+##### screenShare?
+
+```ts
+screenShare?: boolean;
+```
+
+Let an Amazon Connect agent see the customer's screen during a `voice` or
+`voiceMini` call. The agent starts the share from their workspace; the customer
+is then asked to confirm and pick what to share. Requires `voiceEndpoint`, whose
+StartWebRTCContact proxy must allow `ScreenShare: "SEND"` (sent as
+`AllowedCapabilities`, and as `screenShare: true`). Has no effect with the
+`text` input.
+
+##### attachmentsEnabled?
+
+```ts
+attachmentsEnabled?: boolean;
+```
+
+Whether file attachments are allowed. Attachments are disabled unless this is `true`.
 
 ##### region?
 
 ```ts
-optional region?: string;
+region?: string;
 ```
 
 AWS region (e.g. "us-east-1"). Defaults to "us-west-2".
@@ -114,7 +144,7 @@ AWS region (e.g. "us-east-1"). Defaults to "us-west-2".
 ##### instanceUrl?
 
 ```ts
-optional instanceUrl?: string;
+instanceUrl?: string;
 ```
 
 Your Amazon Connect instance URL (e.g. `https://your-instance.my.connect.aws`).
@@ -124,7 +154,7 @@ renderer from `{instanceUrl}/connectwidget/static/views/renderer/latest/index.js
 ##### authenticationRedirectUri?
 
 ```ts
-optional authenticationRedirectUri?: string;
+authenticationRedirectUri?: string;
 ```
 
 Redirect URI for chat authentication (the "Authenticate Customer" flow
@@ -135,7 +165,7 @@ your identity provider. Defaults to the current page origin.
 ##### authenticationEndpoint?
 
 ```ts
-optional authenticationEndpoint?: string;
+authenticationEndpoint?: string;
 ```
 
 Backend endpoint that completes chat authentication. After the customer
@@ -147,17 +177,29 @@ from the browser). Required to complete authentication.
 ##### customChatClient?
 
 ```ts
-optional customChatClient?: ChatClient;
+customChatClient?: ChatClient;
 ```
 
 Advanced: a custom chat client (an instance of a class extending [ChatClient](#chatclient-1))
 that replaces the bundled AWS transport, so participant tokens need not reach the
 browser. When provided, `details.participantToken` is optional.
 
+##### cobrowse?
+
+```ts
+cobrowse?: ConnectCobrowseConfig;
+```
+
+Let an Amazon Connect agent cobrowse this page during a `text` chat. The agent
+turns it on from their workspace; the customer is then asked to share. Pass the
+cobrowse SDK your page loads as `cobrowse.sdk`; Touchpoint does not bundle it.
+Your StartChatContact proxy must request
+`AllowedCapabilities: { Customer: { Cobrowse: "SEND" } }`.
+
 ##### globalConfig?
 
 ```ts
-optional globalConfig?: Record<string, unknown>;
+globalConfig?: Record<string, unknown>;
 ```
 
 Additional global config passed to `connect.ChatSession.setGlobalConfig()`.
@@ -198,7 +240,7 @@ Main Touchpoint creation properties object
 ##### userMessageBubbleStyle?
 
 ```ts
-optional userMessageBubbleStyle?: CustomStyle;
+userMessageBubbleStyle?: CustomStyle;
 ```
 
 Inline style overrides for the user message bubble. Only applied when
@@ -224,7 +266,7 @@ const userMessageBubbleStyle: CustomStyle = {
 ##### agentMessageBubbleStyle?
 
 ```ts
-optional agentMessageBubbleStyle?: CustomStyle;
+agentMessageBubbleStyle?: CustomStyle;
 ```
 
 Inline style overrides for the agent message bubble. Only applied when
@@ -250,7 +292,7 @@ const agentMessageBubbleStyle: CustomStyle = {
 ##### containerStyle?
 
 ```ts
-optional containerStyle?: CustomStyle;
+containerStyle?: CustomStyle;
 ```
 
 Inline style overrides for the full conversation container — the expanded
@@ -284,7 +326,7 @@ const containerStyle: CustomStyle = {
 ##### icons?
 
 ```ts
-optional icons?: Partial<Record<
+icons?: Partial<Record<
   | "Action"
   | "Add"
   | "ArrowDown"
@@ -345,7 +387,8 @@ optional icons?: Partial<Record<
   | "Videocam"
   | "Volume"
   | "VolumeOff"
-| "Warning", Icon>>;
+  | "Warning"
+| "ScreenShare", Icon>>;
 ```
 
 Replaces built-in icons. Keys are the names of the icons exported as
@@ -376,7 +419,7 @@ from these — there is no separate adapter to wire up.
 ##### languageCode?
 
 ```ts
-optional languageCode?: string;
+languageCode?: string;
 ```
 
 BCP-47 language code used for built-in UI copy. Defaults to `en-US`.
@@ -384,7 +427,7 @@ BCP-47 language code used for built-in UI copy. Defaults to `en-US`.
 ##### showParticipantInfo?
 
 ```ts
-optional showParticipantInfo?: boolean;
+showParticipantInfo?: boolean;
 ```
 
 When `true`, each message shows the participant's avatar and name
@@ -393,7 +436,7 @@ When `true`, each message shows the participant's avatar and name
 ##### assistantName?
 
 ```ts
-optional assistantName?: string;
+assistantName?: string;
 ```
 
 Display name for the automated assistant, shown when `showParticipantInfo`
@@ -402,7 +445,7 @@ is enabled. Defaults to `AI`.
 ##### assistantIcon?
 
 ```ts
-optional assistantIcon?: string;
+assistantIcon?: string;
 ```
 
 URL of an image used as the assistant's avatar when `showParticipantInfo` is
@@ -411,7 +454,7 @@ enabled. Defaults to a generic assistant icon.
 ##### avatarShape?
 
 ```ts
-optional avatarShape?: "round" | "square";
+avatarShape?: "round" | "square";
 ```
 
 Shape of participant avatars when `showParticipantInfo` is enabled: fully
@@ -420,7 +463,7 @@ round, or a lightly-rounded square. Defaults to `round`.
 ##### escalationPhrase?
 
 ```ts
-optional escalationPhrase?: string;
+escalationPhrase?: string;
 ```
 
 Message sent when the user picks "Talk to the agent" from the settings menu.
@@ -431,7 +474,7 @@ contact flow, which decides how to route to a human. Defaults to
 ##### windowSize?
 
 ```ts
-optional windowSize?: "half" | "full" | "floating" | "side-by-side";
+windowSize?: "half" | "full" | "floating" | "side-by-side";
 ```
 
 Presentation layout for the expanded experience, defaults to `half`.
@@ -450,7 +493,7 @@ floating widget.
 ##### colorMode?
 
 ```ts
-optional colorMode?: "light" | "dark" | "light dark";
+colorMode?: "light" | "dark" | "light dark";
 ```
 
 Optional color mode for the chat window, defaults to `dark`. Setting `light dark` enables automatic switching based on system settings.
@@ -458,7 +501,7 @@ Optional color mode for the chat window, defaults to `dark`. Setting `light dark
 ##### brandIcon?
 
 ```ts
-optional brandIcon?:
+brandIcon?:
   | string
   | ComponentClass<{
   square: boolean;
@@ -473,7 +516,7 @@ URL of icon used to display the brand in the chat header
 ##### animate?
 
 ```ts
-optional animate?: boolean;
+animate?: boolean;
 ```
 
 Include border animation. Currently only supported in Voice Mini.
@@ -481,7 +524,7 @@ Include border animation. Currently only supported in Voice Mini.
 ##### backgroundDepthLayer?
 
 ```ts
-optional backgroundDepthLayer?: boolean;
+backgroundDepthLayer?: boolean;
 ```
 
 Controls whether the background should include a depth layer, a collection of various suble gradient and grain effects that add depth
@@ -490,17 +533,19 @@ and visual flourish to your application. Omitting the depth layer results in a f
 ##### launchIcon?
 
 ```ts
-optional launchIcon?:
+launchIcon?:
   | string
   | boolean
   |
   | ComponentClass<{
   className?: string;
   onClick?: () => void;
+  conversationHandler: ConnectConversationHandler;
 }, any>
   | FunctionComponent<{
   className?: string;
   onClick?: () => void;
+  conversationHandler: ConnectConversationHandler;
 }>;
 ```
 
@@ -511,7 +556,7 @@ When set to `false`, no launch button is shown at all. When not set or set to `t
 ##### userMessageBubble?
 
 ```ts
-optional userMessageBubble?: boolean;
+userMessageBubble?: boolean;
 ```
 
 Specifies whether the user message has bubbles or not
@@ -519,7 +564,7 @@ Specifies whether the user message has bubbles or not
 ##### agentMessageBubble?
 
 ```ts
-optional agentMessageBubble?: boolean;
+agentMessageBubble?: boolean;
 ```
 
 Specifies whether the agent message has bubbles or not
@@ -527,7 +572,7 @@ Specifies whether the agent message has bubbles or not
 ##### userMessageTimestamp?
 
 ```ts
-optional userMessageTimestamp?: boolean;
+userMessageTimestamp?: boolean;
 ```
 
 Shows a timestamp below each user message, next to the delivery status
@@ -538,7 +583,7 @@ browser locale. Defaults to `false`.
 ##### agentMessageTimestamp?
 
 ```ts
-optional agentMessageTimestamp?: boolean;
+agentMessageTimestamp?: boolean;
 ```
 
 Shows a timestamp below each agent message, whether from the automated
@@ -549,7 +594,7 @@ Formatted using the browser locale. Defaults to `false`.
 ##### chatMode?
 
 ```ts
-optional chatMode?: boolean;
+chatMode?: boolean;
 ```
 
 Enables chat mode, a classic chat experience with inline loaders and the chat history visible at all times.
@@ -557,7 +602,7 @@ Enables chat mode, a classic chat experience with inline loaders and the chat hi
 ##### welcomeScreen?
 
 ```ts
-optional welcomeScreen?: boolean;
+welcomeScreen?: boolean;
 ```
 
 Whether the immersive welcome screen is shown for a text conversation: the
@@ -571,7 +616,7 @@ progressed.
 ##### ~~welcomeScreenLogo?~~
 
 ```ts
-optional welcomeScreenLogo?: boolean;
+welcomeScreenLogo?: boolean;
 ```
 
 Whether to show the brand logo ([TouchpointConfiguration.brandIcon](#brandicon)) at
@@ -585,7 +630,7 @@ Use `hiddenElements: [HiddenElement.WelcomeLogo]` instead.
 ##### hiddenElements?
 
 ```ts
-optional hiddenElements?: HiddenElement[];
+hiddenElements?: HiddenElement[];
 ```
 
 Built-in UI elements to omit, identified by [HiddenElement](#hiddenelement). Unknown
@@ -600,7 +645,7 @@ const hiddenElements: HiddenElement[] = [HiddenElement.HeaderRestart];
 ##### addedElements?
 
 ```ts
-optional addedElements?: HeaderClose[];
+addedElements?: HeaderClose[];
 ```
 
 Optional UI elements to add, identified by [AddedElement](#addedelement). Unknown
@@ -615,7 +660,7 @@ const addedElements: AddedElement[] = [AddedElement.HeaderClose];
 ##### theme?
 
 ```ts
-optional theme?: Partial<Theme>;
+theme?: Partial<Theme>;
 ```
 
 Optional theme object to override default theme values
@@ -623,7 +668,7 @@ Optional theme object to override default theme values
 ##### headerStyle?
 
 ```ts
-optional headerStyle?: CustomStyle;
+headerStyle?: CustomStyle;
 ```
 
 Custom style for the header - only available in floating mode
@@ -631,7 +676,7 @@ Custom style for the header - only available in floating mode
 ##### modalityComponents?
 
 ```ts
-optional modalityComponents?: Record<string, CustomModalityComponent<unknown>>;
+modalityComponents?: Record<string, CustomModalityComponent<unknown>>;
 ```
 
 Optional [custom modality components](#custommodalitycomponent) to render in Touchpoint
@@ -639,7 +684,7 @@ Optional [custom modality components](#custommodalitycomponent) to render in Tou
 ##### initializeConversation?
 
 ```ts
-optional initializeConversation?: (handler, context?) => void;
+initializeConversation?: (handler, context?) => void;
 ```
 
 Custom conversation init method. Defaults to sending the welcome flow.
@@ -665,7 +710,7 @@ the context object
 ##### onContactEnded?
 
 ```ts
-optional onContactEnded?: (event) => void;
+onContactEnded?: (event) => void;
 ```
 
 Called when the underlying Amazon Connect contact ends — the voice call is
@@ -693,7 +738,7 @@ a cancelable event; call `preventDefault()` to skip the default action.
 ##### input?
 
 ```ts
-optional input?: "text" | "voice" | "voiceMini" | "external";
+input?: "text" | "voice" | "voiceMini" | "external";
 ```
 
 Controls the ways in which the user can communicate with the application. Defaults to `"text"`
@@ -701,7 +746,7 @@ Controls the ways in which the user can communicate with the application. Defaul
 ##### showVoiceTranscript?
 
 ```ts
-optional showVoiceTranscript?: boolean;
+showVoiceTranscript?: boolean;
 ```
 
 Sets whether the transcript is shown in `voice` and `voiceMini` inputs.
@@ -709,7 +754,7 @@ Sets whether the transcript is shown in `voice` and `voiceMini` inputs.
 ##### initialContext?
 
 ```ts
-optional initialContext?: Context;
+initialContext?: Context;
 ```
 
 Context sent with the initial request.
@@ -717,7 +762,7 @@ Context sent with the initial request.
 ##### liveSync?
 
 ```ts
-optional liveSync?: LiveSyncConfig;
+liveSync?: LiveSyncConfig;
 ```
 
 Enables liveSync mode of Live Sync. Will automatically set the liveSync flag in the config.
@@ -725,7 +770,7 @@ Enables liveSync mode of Live Sync. Will automatically set the liveSync flag in 
 ##### copy?
 
 ```ts
-optional copy?: Partial<Copy>;
+copy?: Partial<Copy>;
 ```
 
 Copy
@@ -779,7 +824,8 @@ HeaderClose: "header.close";
 ```
 
 A button in the header, right of the minimize button, that collapses the
-widget.
+widget. Ignored in fullscreen voice mode, where the header already shows a
+close button.
 
 ---
 
@@ -1359,6 +1405,45 @@ ripple as a grey smudge, so an unset accent falls back to Touchpoint blue.
 
 ---
 
+### BannerType
+
+```ts
+type BannerType = "error" | "warning" | "success";
+```
+
+The kinds of banner available.
+
+- `error`: Something went wrong.
+- `warning`: Something needs attention.
+- `success`: Something went well.
+
+---
+
+### Banner
+
+```ts
+const Banner: FC<{
+  type: BannerType;
+  children: ReactNode;
+  Icon?: FC<IconProps>;
+  className?: string;
+}>;
+```
+
+A pill-shaped message announcing an error, warning or success
+
+#### Example
+
+```tsx
+import { Banner, React } from "@amazon-connect-touchpoint/web";
+
+const MyBanner = () => (
+  <Banner type="warning">Your session is about to expire.</Banner>
+);
+```
+
+---
+
 ### Carousel
 
 ```ts
@@ -1779,7 +1864,7 @@ LiveSync context information that is sent to the LLM.
 ##### uri?
 
 ```ts
-optional uri?: string;
+uri?: string;
 ```
 
 Identifier for which page you are currently on. This can be used to filter the relevant KB pages.
@@ -1787,7 +1872,7 @@ Identifier for which page you are currently on. This can be used to filter the r
 ##### fields?
 
 ```ts
-optional fields?: InteractiveElementInfo[];
+fields?: InteractiveElementInfo[];
 ```
 
 The active form fields, provided by the app (deterministically or via its own page
@@ -1796,7 +1881,7 @@ inspection). Used in conjunction with the Live Sync node's "input" action type.
 ##### scopes?
 
 ```ts
-optional scopes?: string[];
+scopes?: string[];
 ```
 
 Scope tags describing the current application scope/state, so the agent knows which of
@@ -1806,7 +1891,7 @@ narrowing 20 tools / 12 actions down to the few relevant here).
 ##### destinations?
 
 ```ts
-optional destinations?: string[];
+destinations?: string[];
 ```
 
 Human readable location names that can be navigated to.
@@ -1814,7 +1899,7 @@ Human readable location names that can be navigated to.
 ##### actions?
 
 ```ts
-optional actions?: object[];
+actions?: object[];
 ```
 
 Custom actions that can be performed.
@@ -1830,7 +1915,7 @@ The name of the action, used to invoke it.
 ###### description?
 
 ```ts
-optional description?: string;
+description?: string;
 ```
 
 A short description of the action
@@ -1838,7 +1923,7 @@ A short description of the action
 ###### schema?
 
 ```ts
-optional schema?: any;
+schema?: any;
 ```
 
 A schema for validating the action's input. Should follow the JSON Schema specification.
@@ -1871,7 +1956,7 @@ API key for the Live Sync socket.
 ##### contactId?
 
 ```ts
-optional contactId?: string;
+contactId?: string;
 ```
 
 Amazon Connect contact ID; sent as `conversationId` on the wire. Optional — when
@@ -1919,7 +2004,7 @@ Script-specific Live Sync API key (sent as the `nlx-api-key` header).
 ##### context?
 
 ```ts
-optional context?: Record<string, unknown>;
+context?: Record<string, unknown>;
 ```
 
 Optional context data to attach to the step.
@@ -1930,19 +2015,21 @@ Optional context data to attach to the step.
 
 ```ts
 type LiveSyncConfig = LiveSyncConnection &
-  | {
-  automaticContext?: true;
-  navigation?: (action, destination, destinations) => void;
-  input?: (fields, pageFields) => void;
-  custom?: (action, payload) => void;
-  customizeAutomaticContext?: (arg) => object;
-}
-  | {
-  automaticContext: false;
-  navigation?: (action, destination?) => void;
-  input?: (fields) => void;
-  custom?: (action, payload) => void;
-};
+  (
+    | {
+        automaticContext?: true;
+        navigation?: (action, destination, destinations) => void;
+        input?: (fields, pageFields) => void;
+        custom?: (action, payload) => void;
+        customizeAutomaticContext?: (arg) => object;
+      }
+    | {
+        automaticContext: false;
+        navigation?: (action, destination?) => void;
+        input?: (fields) => void;
+        custom?: (action, payload) => void;
+      }
+  );
 ```
 
 Configuration for Live Sync: the connection details, plus how the assistant
@@ -1968,7 +2055,7 @@ The name of the action, used to invoke it. Should be unique and descriptive in t
 ##### description?
 
 ```ts
-optional description?: string;
+description?: string;
 ```
 
 A short description of the action, used to help the LLM understand its purpose.
@@ -1979,7 +2066,7 @@ from the application side.
 ##### schema?
 
 ```ts
-optional schema?: any;
+schema?: any;
 ```
 
 A JSON Schema that defines the structure of the action's input.
@@ -1993,7 +2080,7 @@ Should follow the JSONSchema specification.
 ##### input?
 
 ```ts
-optional input?: any;
+input?: any;
 ```
 
 Any additional input data that the LLM should have.
@@ -2128,7 +2215,7 @@ The participant ID
 ##### participantToken?
 
 ```ts
-optional participantToken?: string;
+participantToken?: string;
 ```
 
 The participant token used for authentication. Optional when a
@@ -2149,7 +2236,7 @@ Parameters to pass when calling the `startChatEndpoint`.
 ##### instanceId?
 
 ```ts
-optional instanceId?: string;
+instanceId?: string;
 ```
 
 Connect instance ID
@@ -2157,7 +2244,7 @@ Connect instance ID
 ##### contactFlowId?
 
 ```ts
-optional contactFlowId?: string;
+contactFlowId?: string;
 ```
 
 Contact flow ID to use
@@ -2165,7 +2252,7 @@ Contact flow ID to use
 ##### participantDisplayName?
 
 ```ts
-optional participantDisplayName?: string;
+participantDisplayName?: string;
 ```
 
 Customer display name
@@ -2173,7 +2260,7 @@ Customer display name
 ##### contactAttributes?
 
 ```ts
-optional contactAttributes?: Record<string, string>;
+contactAttributes?: Record<string, string>;
 ```
 
 Contact attributes passed to the contact flow
@@ -2181,11 +2268,493 @@ Contact attributes passed to the contact flow
 ##### supportedMessagingContentTypes?
 
 ```ts
-optional supportedMessagingContentTypes?: string[];
+supportedMessagingContentTypes?: string[];
 ```
 
 Content types the chat participant supports receiving.
 Defaults to text/plain, text/markdown, application/json, and interactive messages.
+
+---
+
+### Copy
+
+Copy configuration
+
+#### Properties
+
+##### escalationAttemptNotice
+
+```ts
+escalationAttemptNotice: string;
+```
+
+Escalation attempt notice
+
+##### escalationNotice
+
+```ts
+escalationNotice: string;
+```
+
+Escalation notice
+
+##### restartConversationButtonLabel
+
+```ts
+restartConversationButtonLabel: string;
+```
+
+Restart conversation button label
+
+##### startNewConversationButtonLabel
+
+```ts
+startNewConversationButtonLabel: string;
+```
+
+Label for the button shown after the conversation has ended, which starts a new one.
+
+##### downloadTranscriptButtonLabel
+
+```ts
+downloadTranscriptButtonLabel: string;
+```
+
+Settings menu: download transcript button label.
+
+##### endConversationButtonLabel
+
+```ts
+endConversationButtonLabel: string;
+```
+
+Settings menu: end conversation button label.
+
+##### endConversationConfirm
+
+```ts
+endConversationConfirm: object;
+```
+
+Confirmation dialog shown before ending the conversation.
+
+###### title
+
+```ts
+title: string;
+```
+
+Dialog title.
+
+###### body
+
+```ts
+body: string;
+```
+
+Dialog body.
+
+###### confirm
+
+```ts
+confirm: string;
+```
+
+Confirm (end) button label.
+
+###### cancel
+
+```ts
+cancel: string;
+```
+
+Cancel button label.
+
+##### escalationButtonLabel
+
+```ts
+escalationButtonLabel: string;
+```
+
+Restart conversation button label
+
+##### sendMessageButtonLabel
+
+```ts
+sendMessageButtonLabel: string;
+```
+
+Send message button label
+
+##### authentication?
+
+```ts
+authentication?: object;
+```
+
+Copy for the Amazon Connect chat authentication card (Authenticate Customer
+flow block). Optional — an English default is used when omitted.
+
+###### heading
+
+```ts
+heading: string;
+```
+
+Heading shown above the authentication card.
+
+###### authenticate
+
+```ts
+authenticate: string;
+```
+
+Label for the button that opens the identity provider's login.
+
+###### continueWithoutSigningIn
+
+```ts
+continueWithoutSigningIn: string;
+```
+
+Label for the secondary action that skips sign-in (cancels authentication).
+
+###### lockedInputHint
+
+```ts
+lockedInputHint: string;
+```
+
+Overlay hint shown on the disabled input while authentication is pending.
+
+###### status
+
+```ts
+status: Record<AuthenticationStatus, string>;
+```
+
+Status line text, keyed by AuthenticationStatus.
+
+##### cobrowse?
+
+```ts
+cobrowse?: object;
+```
+
+Copy for cobrowse on a chat (`config.cobrowse`): the agent sees this page, not the
+whole screen. Optional — an English default is used when omitted.
+
+###### request
+
+```ts
+request: string;
+```
+
+Prompt shown once the agent asks to view the page.
+
+###### share
+
+```ts
+share: string;
+```
+
+Button that starts sharing.
+
+###### starting
+
+```ts
+starting: string;
+```
+
+Shown while sharing starts.
+
+###### sharing
+
+```ts
+sharing: string;
+```
+
+Shown while the agent can see the page.
+
+###### stop
+
+```ts
+stop: string;
+```
+
+Button that stops sharing.
+
+###### failed
+
+```ts
+failed: string;
+```
+
+Shown when sharing failed to start.
+
+##### toolApproval?
+
+```ts
+toolApproval?: object;
+```
+
+Copy for the tool approval card (`ToolApproval` modality). Optional — an English
+default is used when omitted.
+
+###### needed
+
+```ts
+needed: string;
+```
+
+Label above an open approval request.
+
+###### approve
+
+```ts
+approve: string;
+```
+
+Default label of the approving action, when the request offers none of its own.
+
+###### deny
+
+```ts
+deny: string;
+```
+
+Default label of the declining action, when the request offers none of its own.
+
+###### outcomes
+
+```ts
+outcomes: Record<
+  "approved" | "declined" | "no_decision" | "asked_again",
+  {
+    title: string;
+    status: string;
+  }
+>;
+```
+
+Title and status of a settled request, by outcome.
+
+##### participants
+
+```ts
+participants: object;
+```
+
+Participant display names shown when `showParticipantInfo` is enabled.
+
+###### you
+
+```ts
+you: string;
+```
+
+The end user.
+
+###### bot
+
+```ts
+bot: string;
+```
+
+The automated assistant.
+
+###### agent
+
+```ts
+agent: string;
+```
+
+A human agent.
+
+##### messageStatus
+
+```ts
+messageStatus: object;
+```
+
+Labels for per-message delivery status (MessageStatus).
+
+###### sending
+
+```ts
+sending: string;
+```
+
+Message is being sent.
+
+###### sent
+
+```ts
+sent: string;
+```
+
+Message was accepted by Amazon Connect.
+
+###### delivered
+
+```ts
+delivered: string;
+```
+
+Message was delivered to the recipient.
+
+###### read
+
+```ts
+read: string;
+```
+
+Message was read by the recipient.
+
+###### failed
+
+```ts
+failed: string;
+```
+
+Message failed to send.
+
+##### guide
+
+```ts
+guide: object;
+```
+
+Labels for Amazon Connect Views / step-by-step Guides.
+
+###### label
+
+```ts
+label: string;
+```
+
+Small label shown above the guide title on the card.
+
+###### defaultTitle
+
+```ts
+defaultTitle: string;
+```
+
+Fallback title while the view is loading or if it has no name.
+
+###### defaultSubtitle
+
+```ts
+defaultSubtitle: string;
+```
+
+Fallback subtitle.
+
+###### loading
+
+```ts
+loading: string;
+```
+
+Shown while the view definition is being resolved.
+
+###### error
+
+```ts
+error: string;
+```
+
+Shown if the view could not be loaded.
+
+###### placeholder
+
+```ts
+placeholder: string;
+```
+
+Placeholder body shown in the guide modal (form renderer pending).
+
+###### close
+
+```ts
+close: string;
+```
+
+Accessible label for closing the guide.
+
+###### status
+
+```ts
+status: object;
+```
+
+Guide progress states shown as a badge.
+
+###### status.notStarted
+
+```ts
+notStarted: string;
+```
+
+The guide has not been opened yet.
+
+###### status.inProgress
+
+```ts
+inProgress: string;
+```
+
+The guide has been opened but not completed.
+
+###### status.complete
+
+```ts
+complete: string;
+```
+
+The guide has been completed.
+
+##### announcements
+
+```ts
+announcements: object;
+```
+
+Text spoken by the screen reader live region as the conversation progresses.
+Never shown on screen.
+
+###### thinking
+
+```ts
+thinking: string;
+```
+
+Spoken after the user sends a message, while the reply is pending.
+
+###### received
+
+```ts
+received: string;
+```
+
+Spoken when a reply arrives that has no text of its own.
+
+###### choice
+
+```ts
+choice: string;
+```
+
+Spoken after a reply offering exactly one choice. `{count}` is substituted.
+
+###### choices
+
+```ts
+choices: string;
+```
+
+Spoken after a reply offering several choices. `{count}` is substituted.
 
 ## Utilities
 
