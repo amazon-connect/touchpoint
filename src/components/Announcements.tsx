@@ -39,7 +39,7 @@ export const spokenText = (markdown: string): string => {
       ALLOWED_TAGS: [],
       FORBID_CONTENTS: ["script", "style"],
       RETURN_DOM: true,
-    }).textContent ?? "";
+    })?.textContent ?? "";
   return (
     text
       .replace(/\s+/g, " ")
