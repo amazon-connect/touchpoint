@@ -145,12 +145,16 @@ const createSpeakingFlag = (
  * @param handler - the Amazon Connect conversation handler (must expose `startWebRtcContact`)
  * @param _context - reserved for parity with the previous signature; unused
  * @param onStateChanged - called whenever the voice state changes
+ * @param signal - once aborted, the session stops before its next step (listing devices, opening
+ * the microphone, joining the meeting), tears down what it set up, and rejects. A step already in
+ * flight finishes first, so a handler returned after an abort must still be disconnected.
  * @returns a {@link VoiceHandler} controlling the live session
  */
 export const initiateVoice = async (
   handler: ConnectConversationHandler,
   _context: Context,
   onStateChanged?: (state: VoiceState) => void,
+  signal?: AbortSignal,
 ): Promise<VoiceHandler> => {
   const state: VoiceState = {
     isTerminated: false,
@@ -275,6 +279,7 @@ export const initiateVoice = async (
 
   const connect = async (): Promise<void> => {
     const connectionData = await startWebRtcContact();
+    signal?.throwIfAborted();
     if (connectionData?.meeting == null || connectionData?.attendee == null) {
       throw new Error("StartWebRTCContact returned no Chime connection data.");
     }
@@ -299,6 +304,9 @@ export const initiateVoice = async (
     audioElement = document.createElement("audio");
     audioElement.style.display = "none";
     document.body.appendChild(audioElement);
+    signal?.addEventListener("abort", () => {
+      audioElement?.remove();
+    });
     void av.bindAudioElement(audioElement);
 
     // Open the microphone — prompts for permission on first use.
@@ -307,9 +315,12 @@ export const initiateVoice = async (
       if (inputs.length === 0) {
         throw new MissingAudioPermissionsError();
       }
+      signal?.throwIfAborted();
       await av.startAudioInput(inputs[0].deviceId);
+      signal?.throwIfAborted();
     } catch (err) {
       await disconnect();
+      signal?.throwIfAborted();
       if (
         err instanceof MissingAudioPermissionsError ||
         (err instanceof DOMException && err.name === "NotAllowedError")
