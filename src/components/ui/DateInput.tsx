@@ -101,7 +101,7 @@ export const DateInput: FC<DateInputProps> = ({ onSubmit, className }) => {
             "bg-transparent text-primary outline-0 ml-2 py-2.5 caret-accent selection:bg-accent-20",
             isDisabled
               ? "placeholder-primary-20 pointer-events-none"
-              : "placeholder-primary-40",
+              : "placeholder-primary-60",
           )}
           placeholder="MM / DD / YYYY"
           aria-label="Date"

@@ -306,7 +306,7 @@ export const Input: FC<InputProps> = ({
             disabled={isWaiting || !enabled}
             className={clsx(
               "h-10 w-full resize-none mr-2 px-2 py-2 outline-hidden scrollbar-none",
-              "bg-transparent text-primary placeholder:text-primary-40 caret-accent selection:bg-accent-20",
+              "bg-transparent text-primary placeholder:text-primary-60 caret-accent selection:bg-accent-20",
               "disabled:text-primary-40",
             )}
             placeholder="Type something"

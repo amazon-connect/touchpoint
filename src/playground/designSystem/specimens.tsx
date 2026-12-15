@@ -533,6 +533,18 @@ const Loaders: FC = () => (
   </>
 );
 
+/* The shimmer is text-clipped, so it needs a solid backdrop to be judged
+   against: `bg-background` is the surface the widget's own text sits on. */
+const ShimmerTexts: FC = () => (
+  <Row label="interim message (as in Messages)" columns>
+    <div className="rounded-inner bg-background p-4">
+      <div className="text-primary-60 text-base shimmer w-fit">
+        Looking up your order
+      </div>
+    </div>
+  </Row>
+);
+
 const IconGrid: FC = () => (
   <div className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2">
     {Object.entries(Icons).map(([name, Icon]) => (
@@ -1949,6 +1961,13 @@ const MyModality = () => html\`
     description:
       "The prompt shown when an agent asks to see the customer's screen, and its progress states. Pinned to the bottom of the viewport when it appears live; shown in the page flow here.",
     Component: ScreenShareConsents,
+  },
+  {
+    id: "shimmer-text",
+    title: "Shimmer text",
+    description:
+      "Loading text with a highlight sweeping across it: `primary-60` text with a `primary-5` sheen, shown over the `background` surface.",
+    Component: ShimmerTexts,
   },
   {
     id: "text-button-groups",

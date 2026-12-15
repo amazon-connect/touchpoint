@@ -74,11 +74,11 @@ export const TextButton: FC<TextButtonProps> = ({
         textButtonBaseClassName,
         "transition-colors before:transition-colors flex justify-between items-center",
         {
-          "bg-primary text-secondary enabled:hover:before:bg-primary enabled:active:before:bg-secondary-10 disabled:bg-primary-5 disabled:text-secondary-40":
+          "bg-primary text-secondary enabled:hover:before:bg-primary enabled:active:before:bg-secondary-10 disabled:bg-primary-5 disabled:text-primary-20":
             type === "main",
           "bg-primary-10 text-primary enabled:hover:before:bg-primary-5 enabled:active:before:bg-secondary-10 disabled:bg-primary-5 disabled:text-primary-20":
             type === "subtle" || type === "ghost",
-          "bg-error-primary text-secondary enabled:hover:before:bg-primary-5 disabled:bg-primary-5 disabled:text-secondary-40":
+          "bg-error-primary text-secondary enabled:hover:before:bg-primary-5 disabled:bg-primary-5 disabled:text-primary-20":
             type === "error",
           [groupedTextButtonClassName]: type === "grouped",
         },

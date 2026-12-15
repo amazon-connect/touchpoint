@@ -1032,7 +1032,7 @@ export const Messages: FC<MessagesProps> = ({
                 /* An escalation has been triggered but no subsequent messages have been received yet. */
                 response.payload.metadata?.escalation &&
                 firstIndexAfterEscalation == null ? (
-                  <div className="text-primary-40 text-base shimmer w-fit">
+                  <div className="text-primary-60 text-base shimmer w-fit">
                     {copy.escalationAttemptNotice}
                   </div>
                 ) : null
