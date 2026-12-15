@@ -157,7 +157,7 @@ export const GuideCard: FC<{
           <StatusBadge status={status} />
         </span>
         {loading ? (
-          <span className="block text-base text-primary-40 shimmer w-fit">
+          <span className="block text-base text-primary-60 shimmer w-fit">
             {copy.guide.loading}
           </span>
         ) : failed ? (
@@ -288,7 +288,7 @@ export const GuideModal: FC<{
           />
         </div>
         {state === "loading" ? (
-          <p className="text-sm text-primary-40 shimmer w-fit">
+          <p className="text-sm text-primary-60 shimmer w-fit">
             {copy.guide.loading}
           </p>
         ) : null}
