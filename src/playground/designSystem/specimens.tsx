@@ -26,12 +26,13 @@ import { DefaultCard } from "../../components/defaultModalities/DefaultCard";
 import { DefaultCarousel } from "../../components/defaultModalities/DefaultCarousel";
 import { DefaultDateInput } from "../../components/defaultModalities/DefaultDateInput";
 import { DefaultVideo } from "../../components/defaultModalities/DefaultVideo";
+import { ToolApproval } from "../../components/defaultModalities/ToolApproval";
 import {
   ScreenShareConsent,
   type ScreenShareControl,
 } from "../../components/ScreenShare";
 import { mockConversationHandler, responses } from "../../mocks/shared";
-import { ResponseType } from "../../core";
+import { ResponseType, type Subscriber } from "../../core";
 import {
   type BubbleStyle,
   DEFAULT_BUBBLE_STYLE,
@@ -543,6 +544,75 @@ const ShimmerTexts: FC = () => (
       </div>
     </div>
   </Row>
+);
+
+/* A handler that settles the card as soon as it subscribes, standing in for the
+   `ToolApprovalResult` the application sends once the request is decided. */
+const settledHandler = (
+  approvalId: string,
+  outcome: "approved" | "declined" | "no_decision",
+): typeof mockConversationHandler => ({
+  ...mockConversationHandler,
+  subscribe: (subscriber: Subscriber) => {
+    subscriber([
+      {
+        type: ResponseType.Application,
+        payload: {
+          modalities: { ToolApprovalResult: { approvalId, outcome } },
+        },
+      },
+    ] as unknown as Parameters<Subscriber>[0]);
+    return () => {};
+  },
+});
+
+const TOOL_APPROVAL_MESSAGE =
+  "Can I look up your order history to find the delivery date?";
+
+const ToolApprovals: FC = () => (
+  <>
+    <Row label="pending (click to answer)" columns>
+      <ToolApproval
+        conversationHandler={mockConversationHandler}
+        enabled
+        data={{ approvalId: "pending", message: TOOL_APPROVAL_MESSAGE }}
+      />
+    </Row>
+    <Row label="pending, disabled" columns>
+      <ToolApproval
+        conversationHandler={mockConversationHandler}
+        enabled={false}
+        data={{ approvalId: "disabled", message: TOOL_APPROVAL_MESSAGE }}
+      />
+    </Row>
+    <Row label="custom actions" columns>
+      <ToolApproval
+        conversationHandler={mockConversationHandler}
+        enabled
+        data={{
+          approvalId: "custom",
+          message: TOOL_APPROVAL_MESSAGE,
+          actions: [
+            { id: "yes", label: "Yes, go ahead", approved: true },
+            { id: "no", label: "No, don't", approved: false },
+          ],
+        }}
+      />
+    </Row>
+    <Row
+      label="settled: approved, declined, no decision (click to expand)"
+      columns
+    >
+      {(["approved", "declined", "no_decision"] as const).map((outcome) => (
+        <ToolApproval
+          key={outcome}
+          conversationHandler={settledHandler(outcome, outcome)}
+          enabled
+          data={{ approvalId: outcome, message: TOOL_APPROVAL_MESSAGE }}
+        />
+      ))}
+    </Row>
+  </>
 );
 
 const IconGrid: FC = () => (
@@ -2000,6 +2070,13 @@ const MyModality = ({ conversationHandler }) => html\`
     />
   </div>
 \`;`,
+  },
+  {
+    id: "tool-approval",
+    title: "Tool approval",
+    description:
+      "The card asking the user to approve a tool call, with its pending, disabled and settled states. Rendered on its own when a message carries a `ToolApproval` payload.",
+    Component: ToolApprovals,
   },
   {
     id: "typography",
