@@ -1,3 +1,4 @@
+import type { Response } from "../core";
 import type { LiveSyncConnection } from "../interface";
 import {
   createConnectChatConversation,
@@ -142,7 +143,7 @@ export const buildConnectHandler = (
   config: ConnectConfig,
   languageCode: string,
   liveSync?: LiveSyncConnection,
-  options?: { chatEnabled?: boolean },
+  options?: { chatEnabled?: boolean; initialResponses?: Response[] },
 ): ConnectConversationHandler => {
   const details =
     config.details ??
@@ -182,6 +183,9 @@ export const buildConnectHandler = (
     ...(voiceDetails != null ? { voiceDetails } : {}),
     ...(config.screenShare != null ? { screenShare: config.screenShare } : {}),
     chatEnabled: options?.chatEnabled ?? true,
+    ...(options?.initialResponses != null
+      ? { initialResponses: options.initialResponses }
+      : {}),
     region: config.region,
     ...(config.instanceId != null ? { instanceId: config.instanceId } : {}),
     ...(config.authenticationRedirectUri != null
