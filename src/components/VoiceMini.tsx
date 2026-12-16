@@ -6,7 +6,6 @@ import { useEffect, useLayoutEffect, useRef, type FC } from "react";
 import { clsx } from "clsx";
 
 import type { BrandIconSource, CustomModalityComponent } from "../interface";
-import { initiateVoice } from "../voice";
 import { LoaderAnimation } from "./ui/Loader";
 import { Ripple } from "./Ripple";
 import { IconButton } from "./ui/IconButton";
@@ -89,31 +88,7 @@ export const VoiceMini: FC<{
     onClose?.(new Event("close"));
   };
 
-  const [voice, setVoice] = useWidgetVoiceState();
-
-  useEffect(() => {
-    const fn = async (): Promise<void> => {
-      try {
-        const voiceHandler = await initiateVoice(
-          handler,
-          context ?? {},
-          (newVoiceState) => {
-            setVoice((prev) =>
-              prev === null || prev === "loading" || prev.type === "error"
-                ? prev
-                : { ...prev, state: newVoiceState },
-            );
-          },
-        );
-        setVoice({ type: "success", handler: voiceHandler });
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.error("[touchpoint] voice connection failed:", err);
-        setVoice({ type: "error", error: String(err) });
-      }
-    };
-    void fn();
-  }, [handler, setVoice, context]);
+  const [voice, retry] = useWidgetVoiceState(handler, context);
 
   // The voice session has ended — the call was disconnected, or an escalated
   // human agent resolved the contact and hung up (Chime reports `MeetingEnded`).
@@ -146,31 +121,6 @@ export const VoiceMini: FC<{
     };
   }, [voice, onScreenShareChange]);
 
-  const retry = async (): Promise<void> => {
-    try {
-      if (voice != null && voice !== "loading" && voice.type !== "error") {
-        await voice.handler.disconnect();
-      }
-      setVoice(null);
-      const voiceHandler = await initiateVoice(
-        handler,
-        context ?? {},
-        (newVoiceState) => {
-          setVoice((prev) =>
-            prev === null || prev === "loading" || prev.type === "error"
-              ? prev
-              : { ...prev, state: newVoiceState },
-          );
-        },
-      );
-      setVoice({ type: "success", handler: voiceHandler });
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error("[touchpoint] voice connection failed:", err);
-      setVoice({ type: "error", error: String(err) });
-    }
-  };
-
   if (voice == null || voice === "loading") {
     return (
       <VoiceMiniLoader
@@ -188,9 +138,7 @@ export const VoiceMini: FC<{
           type="subtle"
           label="Retry"
           Icon={Restart}
-          onClick={() => {
-            void retry();
-          }}
+          onClick={retry}
         />
       </VoiceMiniPanel>
     );

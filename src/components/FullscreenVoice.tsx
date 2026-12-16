@@ -6,8 +6,6 @@ import {
   useEffect,
   useLayoutEffect,
   type FC,
-  type Dispatch,
-  type SetStateAction,
 } from "react";
 import { clsx } from "clsx";
 import { type Context, type Response } from "../core";
@@ -51,30 +49,56 @@ export type WidgetVoiceState =
   | { type: "error"; error: string }
   | { type: "success"; handler: VoiceHandler; state?: VoiceState };
 
-export const useWidgetVoiceState = (): [
-  WidgetVoiceState,
-  Dispatch<SetStateAction<WidgetVoiceState>>,
-] => {
+export const useWidgetVoiceState = (
+  handler: ConnectConversationHandler,
+  context: Context | undefined,
+): [WidgetVoiceState, () => void] => {
   const [voice, setVoice] = useState<WidgetVoiceState>(null);
+  const [attempt, setAttempt] = useState(0);
 
-  // Remember the last handler
-  const currentVoiceHandler = useRef<null | VoiceHandler>(null);
   useEffect(() => {
-    if (voice != null && voice !== "loading" && voice.type !== "error") {
-      currentVoiceHandler.current = voice.handler;
-    }
-  }, [voice]);
-
-  // Perform final cleanup when component is unmounted
-  useEffect(() => {
-    return () => {
-      if (currentVoiceHandler.current != null) {
-        void currentVoiceHandler.current.disconnect();
+    const controller = new AbortController();
+    let voiceHandler: VoiceHandler | null = null;
+    setVoice(null);
+    const fn = async (): Promise<void> => {
+      try {
+        voiceHandler = await initiateVoice(
+          handler,
+          context ?? {},
+          (newVoiceState) => {
+            if (controller.signal.aborted) return;
+            setVoice((prev) =>
+              prev === null || prev === "loading" || prev.type === "error"
+                ? prev
+                : { ...prev, state: newVoiceState },
+            );
+          },
+          controller.signal,
+        );
+        if (controller.signal.aborted) {
+          void voiceHandler.disconnect();
+          return;
+        }
+        setVoice({ type: "success", handler: voiceHandler });
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        // eslint-disable-next-line no-console
+        console.error("[touchpoint] voice connection failed:", err);
+        setVoice({ type: "error", error: String(err) });
       }
     };
-  }, []);
+    void fn();
+    return () => {
+      controller.abort();
+      void voiceHandler?.disconnect();
+    };
+  }, [handler, context, attempt]);
 
-  return [voice, setVoice];
+  const retry = (): void => {
+    setAttempt((prev) => prev + 1);
+  };
+
+  return [voice, retry];
 };
 
 export const VoiceIcon: FC<{
@@ -123,7 +147,7 @@ export const FullscreenVoice: FC<Props> = ({
   onScreenShareChange,
 }) => {
   const { Mic, MicOff, Restart, Touchpoint } = useIcons();
-  const [voice, setVoice] = useWidgetVoiceState();
+  const [voice, retry] = useWidgetVoiceState(handler, context);
 
   const setSpeakers = useMemo(() => {
     if (voice == null || voice === "loading" || voice.type === "error") {
@@ -137,30 +161,6 @@ export const FullscreenVoice: FC<Props> = ({
       void setSpeakers(speakersEnabled);
     }
   }, [setSpeakers, speakersEnabled]);
-
-  useEffect(() => {
-    const fn = async (): Promise<void> => {
-      try {
-        const voiceHandler = await initiateVoice(
-          handler,
-          context ?? {},
-          (newVoiceState) => {
-            setVoice((prev) =>
-              prev === null || prev === "loading" || prev.type === "error"
-                ? prev
-                : { ...prev, state: newVoiceState },
-            );
-          },
-        );
-        setVoice({ type: "success", handler: voiceHandler });
-      } catch (err) {
-        // eslint-disable-next-line no-console
-        console.error("[touchpoint] voice connection failed:", err);
-        setVoice({ type: "error", error: String(err) });
-      }
-    };
-    void fn();
-  }, [handler, setVoice, context]);
 
   // The voice session has ended (call disconnected / escalated agent hung up).
   const terminated =
@@ -192,31 +192,6 @@ export const FullscreenVoice: FC<Props> = ({
     };
   }, [voice, onScreenShareChange]);
 
-  const retry = async (): Promise<void> => {
-    try {
-      if (voice != null && voice !== "loading" && voice.type !== "error") {
-        await voice.handler.disconnect();
-      }
-      setVoice(null);
-      const voiceHandler = await initiateVoice(
-        handler,
-        context ?? {},
-        (newVoiceState) => {
-          setVoice((prev) =>
-            prev === null || prev === "loading" || prev.type === "error"
-              ? prev
-              : { ...prev, state: newVoiceState },
-          );
-        },
-      );
-      setVoice({ type: "success", handler: voiceHandler });
-    } catch (err) {
-      // eslint-disable-next-line no-console
-      console.error("[touchpoint] voice connection failed:", err);
-      setVoice({ type: "error", error: String(err) });
-    }
-  };
-
   if (voice == null || voice === "loading") {
     return (
       <div
@@ -236,9 +211,7 @@ export const FullscreenVoice: FC<Props> = ({
             type="subtle"
             label="Retry"
             Icon={Restart}
-            onClick={() => {
-              void retry();
-            }}
+            onClick={retry}
           />
         </div>
       </div>
