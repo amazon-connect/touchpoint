@@ -28,7 +28,11 @@ import {
   type LiveSyncAgent,
   type ConnectLiveSyncAgentConfig,
 } from "./liveSyncAgent";
-import { openLiveSyncSocket } from "./liveSync";
+import {
+  type LiveSyncKeyStorage,
+  type LiveSyncSocket,
+  openLiveSyncSocket,
+} from "./liveSync";
 
 /**
  * Base class for custom chat clients, re-exported from amazon-connect-chatjs
@@ -586,7 +590,17 @@ export const createConnectChatConversation = (
   let pendingLiveSyncContext: Record<string, unknown> | undefined;
 
   let liveSyncOpened = false;
-  let liveSyncTeardown: (() => void) | undefined;
+  let liveSyncSocket: LiveSyncSocket | undefined;
+  let liveSyncContactId: string | undefined;
+
+  // Session storage for a contact this page started, local storage for one it joined (an SMS link).
+  const liveSyncStorage = (): LiveSyncKeyStorage | null => {
+    try {
+      return config.liveSync?.contactId != null ? localStorage : sessionStorage;
+    } catch {
+      return null;
+    }
+  };
   const openLiveSync = (contactId: string | undefined): void => {
     if (config.liveSync == null || liveSyncOpened) return;
     if (contactId == null || contactId === "") return;
@@ -595,22 +609,26 @@ export const createConnectChatConversation = (
     // otherwise surface as a chat "Failed to connect".
     try {
       liveSyncOpened = true;
-      liveSyncTeardown = openLiveSyncSocket(
+      liveSyncContactId = contactId;
+      liveSyncSocket = openLiveSyncSocket(
         { ...config.liveSync, contactId, languageCode },
-        (action) => {
-          eventListeners.voicePlusCommand.forEach((listener) => {
-            listener(action);
-          });
-        },
-        // Send the advertised context only once the socket is connected: the Live
-        // Sync backend needs an active subscriber for the contact, so posting it
-        // before the connection is established drops it. `pendingLiveSyncContext`
-        // is kept after each send precisely so it can be (re)played here — on the
-        // fresh contact after a reset/reconnect too.
-        () => {
-          if (pendingLiveSyncContext != null) {
-            void postLiveSync("context", pendingLiveSyncContext);
-          }
+        {
+          onAction: (action) => {
+            eventListeners.voicePlusCommand.forEach((listener) => {
+              listener(action);
+            });
+          },
+          // Send the advertised context only once the socket is connected: the Live
+          // Sync backend needs an active subscriber for the contact, so posting it
+          // before the connection is established drops it. `pendingLiveSyncContext`
+          // is kept after each send precisely so it can be (re)played here — on the
+          // fresh contact after a reset/reconnect too, and with a session key that arrives late.
+          onReady: () => {
+            if (pendingLiveSyncContext != null) {
+              void postLiveSync("context", pendingLiveSyncContext);
+            }
+          },
+          storage: liveSyncStorage(),
         },
       );
     } catch (err) {
@@ -627,8 +645,9 @@ export const createConnectChatConversation = (
   // phone call bound to the page) is left connected as-is — it isn't tied to this session.
   const rearmCollocatedLiveSync = (): void => {
     if (config.liveSync == null || config.liveSync.contactId != null) return;
-    liveSyncTeardown?.();
-    liveSyncTeardown = undefined;
+    liveSyncSocket?.end();
+    liveSyncSocket = undefined;
+    liveSyncContactId = undefined;
     liveSyncOpened = false;
   };
 
@@ -838,10 +857,14 @@ export const createConnectChatConversation = (
       };
     }
 
+    const sessionKey = liveSyncSocket?.sessionKey;
     try {
       await fetch(url, {
         method: "POST",
-        headers,
+        headers:
+          sessionKey != null
+            ? { ...headers, "nlx-session-key": sessionKey }
+            : headers,
         body: JSON.stringify(payload),
       });
     } catch (err) {
@@ -1131,10 +1154,19 @@ export const createConnectChatConversation = (
       if (token != null) setUserStatus(token, "read");
     });
 
+    const sessionContactId = details.contactId;
     chatSession.onEnded(() => {
       if (isStale()) return;
       connected = false;
       liveSyncAgent?.reset();
+      // A fixed contact ID isn't this chat's: its key is kept.
+      if (
+        config.liveSync?.contactId == null &&
+        liveSyncContactId != null &&
+        liveSyncContactId === sessionContactId
+      ) {
+        liveSyncSocket?.end();
+      }
       if (!ended) {
         ended = true;
         setInterimMessage(undefined);
