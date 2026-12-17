@@ -3,15 +3,15 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   capabilityDisabledContentType,
   capabilityEnabledContentType,
-  createCobrowseConnection,
-  createCobrowse,
-  describeCobrowseEnabled,
-  isCobrowseCapability,
-  type CobrowseMeeting,
-  type CobrowseSdk,
-} from "./cobrowse";
+  createLiveSyncAgentConnection,
+  createLiveSyncAgent,
+  describeLiveSyncAgentEnabled,
+  isLiveSyncAgentCapability,
+  type LiveSyncAgentMeeting,
+  type LiveSyncAgentSdk,
+} from "./liveSyncAgent";
 
-const meeting: CobrowseMeeting = {
+const meeting: LiveSyncAgentMeeting = {
   MeetingId: "m-1",
   MediaPlacement: {
     SignalingUrl: "wss://signal",
@@ -22,8 +22,8 @@ const meeting: CobrowseMeeting = {
 
 const fakeSdk = (overrides: { start?: () => Promise<void> } = {}) => {
   const sessions: Array<Record<string, any>> = [];
-  const sdk: CobrowseSdk = {
-    DefaultCobrowseSession: class {
+  const sdk: LiveSyncAgentSdk = {
+    DefaultLiveSyncAgentSession: class {
       stopped?: (event: { reason?: string }) => void;
       constructor(options: { connectionData: unknown }) {
         sessions.push(this);
@@ -41,35 +41,40 @@ const fakeSdk = (overrides: { start?: () => Promise<void> } = {}) => {
   return { sdk, sessions };
 };
 
-describe("isCobrowseCapability", () => {
-  it("accepts the cobrowse capability in any case, as a string or object", () => {
-    expect(isCobrowseCapability('{"CapabilityType":"Cobrowse"}')).toBe(true);
-    expect(isCobrowseCapability({ CapabilityType: "COBROWSE" })).toBe(true);
+describe("isLiveSyncAgentCapability", () => {
+  it("accepts the Live Sync for agents capability in any case, as a string or object", () => {
+    expect(
+      isLiveSyncAgentCapability('{"CapabilityType":"LiveSyncAgent"}'),
+    ).toBe(true);
+    expect(isLiveSyncAgentCapability({ CapabilityType: "LIVESYNCAGENT" })).toBe(
+      true,
+    );
   });
   it("rejects other capabilities and malformed bodies", () => {
-    expect(isCobrowseCapability('{"CapabilityType":"Voice"}')).toBe(false);
-    expect(isCobrowseCapability("{nope")).toBe(false);
-    expect(isCobrowseCapability(undefined)).toBe(false);
+    expect(isLiveSyncAgentCapability('{"CapabilityType":"Voice"}')).toBe(false);
+    expect(isLiveSyncAgentCapability("{nope")).toBe(false);
+    expect(isLiveSyncAgentCapability(undefined)).toBe(false);
   });
 });
 
-describe("createCobrowse", () => {
-  it("offers cobrowse only after the agent enables it, then shares on consent", async () => {
+describe("createLiveSyncAgent", () => {
+  it("offers Live Sync for agents only after the agent enables it, then shares on consent", async () => {
     const { sdk, sessions } = fakeSdk();
-    const cobrowse = createCobrowse({ sdk, maskSelectors: ".pii" }, () =>
-      Promise.resolve(meeting),
+    const liveSyncAgent = createLiveSyncAgent(
+      { sdk, maskSelectors: ".pii" },
+      () => Promise.resolve(meeting),
     );
     const seen: string[] = [];
-    cobrowse.subscribe((s) => seen.push(s.state));
+    liveSyncAgent.subscribe((s) => seen.push(s.state));
 
-    await cobrowse.start();
-    expect(cobrowse.getState().state).toBe("unavailable");
+    await liveSyncAgent.start();
+    expect(liveSyncAgent.getState().state).toBe("unavailable");
 
-    cobrowse.setCapability(true);
-    expect(cobrowse.getState().state).toBe("available");
+    liveSyncAgent.setCapability(true);
+    expect(liveSyncAgent.getState().state).toBe("available");
 
-    await cobrowse.start();
-    expect(cobrowse.getState().state).toBe("sharing");
+    await liveSyncAgent.start();
+    expect(liveSyncAgent.getState().state).toBe("sharing");
     expect(seen).toEqual(["available", "starting", "sharing"]);
     expect(sessions).toHaveLength(1);
     expect(sessions[0].options).toEqual({ connectionData: meeting });
@@ -82,52 +87,60 @@ describe("createCobrowse", () => {
     const { sdk, sessions } = fakeSdk();
     const fallback = vi.fn(() => Promise.resolve(meeting));
     const hostMeeting = { ...meeting, MeetingId: "host" };
-    const cobrowse = createCobrowse(
+    const liveSyncAgent = createLiveSyncAgent(
       { sdk, createConnection: () => Promise.resolve(hostMeeting) },
       fallback,
     );
-    cobrowse.setCapability(true);
-    await cobrowse.start();
+    liveSyncAgent.setCapability(true);
+    await liveSyncAgent.start();
     expect(fallback).not.toHaveBeenCalled();
     expect(sessions[0].options).toEqual({ connectionData: hostMeeting });
   });
 
   it("stopping returns to available while the capability stays on", async () => {
     const { sdk, sessions } = fakeSdk();
-    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
-    cobrowse.setCapability(true);
-    await cobrowse.start();
-    await cobrowse.stop();
-    expect(cobrowse.getState().state).toBe("available");
+    const liveSyncAgent = createLiveSyncAgent({ sdk }, () =>
+      Promise.resolve(meeting),
+    );
+    liveSyncAgent.setCapability(true);
+    await liveSyncAgent.start();
+    await liveSyncAgent.stop();
+    expect(liveSyncAgent.getState().state).toBe("available");
     expect(sessions[0].destroy).toHaveBeenCalled();
   });
 
   it("the agent turning it off tears the session down", async () => {
     const { sdk, sessions } = fakeSdk();
-    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
-    cobrowse.setCapability(true);
-    await cobrowse.start();
-    cobrowse.setCapability(false);
-    expect(cobrowse.getState().state).toBe("unavailable");
+    const liveSyncAgent = createLiveSyncAgent({ sdk }, () =>
+      Promise.resolve(meeting),
+    );
+    liveSyncAgent.setCapability(true);
+    await liveSyncAgent.start();
+    liveSyncAgent.setCapability(false);
+    expect(liveSyncAgent.getState().state).toBe("unavailable");
     expect(sessions[0].destroy).toHaveBeenCalled();
   });
 
   it("a session that stops on its own goes back to available", async () => {
     const { sdk, sessions } = fakeSdk();
-    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
-    cobrowse.setCapability(true);
-    await cobrowse.start();
+    const liveSyncAgent = createLiveSyncAgent({ sdk }, () =>
+      Promise.resolve(meeting),
+    );
+    liveSyncAgent.setCapability(true);
+    await liveSyncAgent.start();
     sessions[0].stopped({ reason: "normal-disconnect" });
-    expect(cobrowse.getState().state).toBe("available");
+    expect(liveSyncAgent.getState().state).toBe("available");
   });
 
   it("a failed start reports the error and offers it again", async () => {
     const { sdk } = fakeSdk({ start: () => Promise.reject(new Error("boom")) });
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
-    cobrowse.setCapability(true);
-    await cobrowse.start();
-    expect(cobrowse.getState()).toEqual({
+    const liveSyncAgent = createLiveSyncAgent({ sdk }, () =>
+      Promise.resolve(meeting),
+    );
+    liveSyncAgent.setCapability(true);
+    await liveSyncAgent.start();
+    expect(liveSyncAgent.getState()).toEqual({
       state: "available",
       error: "failed",
     });
@@ -135,43 +148,45 @@ describe("createCobrowse", () => {
 
   it("a start that resolves after the agent turned it off is discarded", async () => {
     const { sdk, sessions } = fakeSdk();
-    let release: (m: CobrowseMeeting) => void = () => undefined;
-    const cobrowse = createCobrowse(
+    let release: (m: LiveSyncAgentMeeting) => void = () => undefined;
+    const liveSyncAgent = createLiveSyncAgent(
       { sdk },
-      () => new Promise<CobrowseMeeting>((resolve) => (release = resolve)),
+      () => new Promise<LiveSyncAgentMeeting>((resolve) => (release = resolve)),
     );
-    cobrowse.setCapability(true);
-    const starting = cobrowse.start();
-    cobrowse.setCapability(false);
+    liveSyncAgent.setCapability(true);
+    const starting = liveSyncAgent.start();
+    liveSyncAgent.setCapability(false);
     release(meeting);
     await starting;
-    expect(cobrowse.getState().state).toBe("unavailable");
+    expect(liveSyncAgent.getState().state).toBe("unavailable");
     expect(sessions).toHaveLength(0);
   });
 
   it("reset ends everything", async () => {
     const { sdk, sessions } = fakeSdk();
-    const cobrowse = createCobrowse({ sdk }, () => Promise.resolve(meeting));
-    cobrowse.setCapability(true);
-    await cobrowse.start();
-    cobrowse.reset();
-    expect(cobrowse.getState().state).toBe("unavailable");
+    const liveSyncAgent = createLiveSyncAgent({ sdk }, () =>
+      Promise.resolve(meeting),
+    );
+    liveSyncAgent.setCapability(true);
+    await liveSyncAgent.start();
+    liveSyncAgent.reset();
+    expect(liveSyncAgent.getState().state).toBe("unavailable");
     expect(sessions[0].destroy).toHaveBeenCalled();
   });
 });
 
-describe("createCobrowseConnection", () => {
+describe("createLiveSyncAgentConnection", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("calls CreateParticipantConnection(COBROWSE) with the participant token", async () => {
+  it("calls CreateParticipantConnection(LIVE_SYNC_AGENT) with the participant token", async () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve(
-        new Response(JSON.stringify({ Cobrowse: { Meeting: meeting } })),
+        new Response(JSON.stringify({ LiveSyncAgent: { Meeting: meeting } })),
       ),
     );
     vi.stubGlobal("fetch", fetchMock);
     await expect(
-      createCobrowseConnection("https://participant.example/", "token-1"),
+      createLiveSyncAgentConnection("https://participant.example/", "token-1"),
     ).resolves.toEqual(meeting);
     expect(fetchMock).toHaveBeenCalledWith(
       "https://participant.example/participant/connection",
@@ -181,27 +196,27 @@ describe("createCobrowseConnection", () => {
           "Content-Type": "application/json",
           "X-Amz-Bearer": "token-1",
         },
-        body: JSON.stringify({ Type: ["COBROWSE"] }),
+        body: JSON.stringify({ Type: ["LIVE_SYNC_AGENT"] }),
       },
     );
   });
 
-  it("fails clearly before the agent has enabled cobrowse", async () => {
+  it("fails clearly before the agent has enabled Live Sync for agents", async () => {
     vi.stubGlobal("fetch", () =>
-      Promise.resolve(new Response(JSON.stringify({ Cobrowse: null }))),
+      Promise.resolve(new Response(JSON.stringify({ LiveSyncAgent: null }))),
     );
-    await expect(createCobrowseConnection("https://p", "t")).rejects.toThrow(
-      /not enabled/,
-    );
+    await expect(
+      createLiveSyncAgentConnection("https://p", "t"),
+    ).rejects.toThrow(/not enabled/);
   });
 
   it("surfaces HTTP errors", async () => {
     vi.stubGlobal("fetch", () =>
       Promise.resolve(new Response("denied", { status: 403 })),
     );
-    await expect(createCobrowseConnection("https://p", "t")).rejects.toThrow(
-      /403/,
-    );
+    await expect(
+      createLiveSyncAgentConnection("https://p", "t"),
+    ).rejects.toThrow(/403/);
   });
 });
 
@@ -216,23 +231,23 @@ describe("capability event content types", () => {
   });
 });
 
-describe("describeCobrowseEnabled", () => {
+describe("describeLiveSyncAgentEnabled", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("reads CapabilitiesState.Cobrowse with the connection token", async () => {
+  it("reads CapabilitiesState.LiveSyncAgent with the connection token", async () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve(
         new Response(
           JSON.stringify({
-            Contact: { CapabilitiesState: { Cobrowse: "ENABLED" } },
+            Contact: { CapabilitiesState: { LiveSyncAgent: "ENABLED" } },
           }),
         ),
       ),
     );
     vi.stubGlobal("fetch", fetchMock);
-    await expect(describeCobrowseEnabled("https://p/", "conn-1")).resolves.toBe(
-      true,
-    );
+    await expect(
+      describeLiveSyncAgentEnabled("https://p/", "conn-1"),
+    ).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledWith("https://p/participant/contact", {
       method: "GET",
       headers: { "X-Amz-Bearer": "conn-1" },
@@ -243,14 +258,14 @@ describe("describeCobrowseEnabled", () => {
     vi.stubGlobal("fetch", () =>
       Promise.resolve(new Response(JSON.stringify({ Contact: {} }))),
     );
-    await expect(describeCobrowseEnabled("https://p", "c")).resolves.toBe(
+    await expect(describeLiveSyncAgentEnabled("https://p", "c")).resolves.toBe(
       false,
     );
     vi.stubGlobal("fetch", () =>
       Promise.resolve(new Response("no", { status: 403 })),
     );
-    await expect(describeCobrowseEnabled("https://p", "c")).rejects.toThrow(
-      /403/,
-    );
+    await expect(
+      describeLiveSyncAgentEnabled("https://p", "c"),
+    ).rejects.toThrow(/403/);
   });
 });

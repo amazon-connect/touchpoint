@@ -1112,10 +1112,10 @@ export interface Copy {
     status: Record<AuthenticationStatus, string>;
   };
   /**
-   * Copy for cobrowse on a chat (`config.cobrowse`): the agent sees this page, not the
+   * Copy for Live Sync for agents on a chat (`config.liveSyncAgent`): the agent sees this page, not the
    * whole screen. Optional — an English default is used when omitted.
    */
-  cobrowse?: {
+  liveSyncAgent?: {
     /** Prompt shown once the agent asks to view the page. */
     request: string;
     /** Button that starts sharing. */

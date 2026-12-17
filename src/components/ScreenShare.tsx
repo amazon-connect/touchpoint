@@ -24,20 +24,20 @@ export interface ScreenShareControl {
   stop: () => void;
   /**
    * What the agent sees: the whole `screen` (voice screen share, the default) or only
-   * this `page` (cobrowse on a chat).
+   * this `page` (Live Sync for agents on a chat).
    */
   kind?: "screen" | "page";
 }
 
-// English fallback used when `copy.cobrowse` is not provided.
-const DEFAULT_COBROWSE_COPY = {
+// English fallback used when `copy.liveSyncAgent` is not provided.
+const DEFAULT_LIVE_SYNC_AGENT_COPY = {
   request: "Your agent would like to see this page",
   share: "Share this page",
   starting: "Starting to share this page…",
   sharing: "Your agent can see this page",
   stop: "Stop sharing",
   failed: "Sharing this page failed. Try again.",
-} satisfies NonNullable<ReturnType<typeof useCopy>["cobrowse"]>;
+} satisfies NonNullable<ReturnType<typeof useCopy>["liveSyncAgent"]>;
 
 /**
  * Builds a {@link ScreenShareControl} from a live voice session.
@@ -73,7 +73,8 @@ export const ScreenShareConsent: FC<{
   className?: string;
 }> = ({ control, className }) => {
   const sharing = control.state === "sharing";
-  const cobrowseCopy = useCopy().cobrowse ?? DEFAULT_COBROWSE_COPY;
+  const liveSyncAgentCopy =
+    useCopy().liveSyncAgent ?? DEFAULT_LIVE_SYNC_AGENT_COPY;
   const page = control.kind === "page";
   return (
     <div
@@ -87,12 +88,12 @@ export const ScreenShareConsent: FC<{
       <span className="text-base">
         {page
           ? sharing
-            ? cobrowseCopy.sharing
+            ? liveSyncAgentCopy.sharing
             : control.state === "starting"
-              ? cobrowseCopy.starting
+              ? liveSyncAgentCopy.starting
               : control.error != null
-                ? cobrowseCopy.failed
-                : cobrowseCopy.request
+                ? liveSyncAgentCopy.failed
+                : liveSyncAgentCopy.request
           : sharing
             ? "Your agent can see your screen"
             : control.state === "starting"
@@ -105,14 +106,14 @@ export const ScreenShareConsent: FC<{
       </span>
       {sharing ? (
         <TextButton
-          label={page ? cobrowseCopy.stop : "Stop sharing"}
+          label={page ? liveSyncAgentCopy.stop : "Stop sharing"}
           Icon={Close}
           type="error"
           onClick={control.stop}
         />
       ) : control.state === "available" ? (
         <TextButton
-          label={page ? cobrowseCopy.share : "Share screen"}
+          label={page ? liveSyncAgentCopy.share : "Share screen"}
           Icon={ScreenShare}
           type="main"
           onClick={control.start}

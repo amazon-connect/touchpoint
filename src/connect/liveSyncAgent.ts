@@ -1,31 +1,31 @@
 /**
- * Cobrowse on an Amazon Connect chat contact.
+ * Live Sync for agents on an Amazon Connect chat contact.
  *
- * The agent turns cobrowse on mid-chat (UpdateContactCapability); the customer's chat
- * then receives a `contact.capability.enabled` event for `CapabilityType: "Cobrowse"`.
- * Touchpoint asks the customer to share; on consent it requests a `COBROWSE`
+ * The agent turns Live Sync for agents on mid-chat (UpdateContactCapability); the customer's chat
+ * then receives a `contact.capability.enabled` event for `CapabilityType: "LiveSyncAgent"`.
+ * Touchpoint asks the customer to share; on consent it requests a `LIVE_SYNC_AGENT`
  * participant connection (a Chime SDK meeting attendee) and hands it to the host's
- * cobrowse SDK, which streams this page's DOM to the agent.
+ * Live Sync for agents SDK, which streams this page's DOM to the agent.
  *
- * Touchpoint does not bundle the cobrowse SDK: the host page loads it and passes it in
- * as {@link ConnectCobrowseConfig.sdk}. Only the small structural surface below is used,
- * so any build exposing `DefaultCobrowseSession` works.
+ * Touchpoint does not bundle the Live Sync for agents SDK: the host page loads it and passes it in
+ * as {@link ConnectLiveSyncAgentConfig.sdk}. Only the small structural surface below is used,
+ * so any build exposing `DefaultLiveSyncAgentSession` works.
  */
 
 import type { ScreenShareState } from "../voice";
 
-/** Chime meeting attendee returned by CreateParticipantConnection for `COBROWSE`. */
-export interface CobrowseMeeting {
+/** Chime meeting attendee returned by CreateParticipantConnection for `LIVE_SYNC_AGENT`. */
+export interface LiveSyncAgentMeeting {
   /** Chime meeting ID. */
   MeetingId: string;
-  /** Where the cobrowse SDK connects. */
+  /** Where the Live Sync for agents SDK connects. */
   MediaPlacement: { SignalingUrl: string; EventIngestionUrl?: string };
   /** This customer's attendee in the meeting. */
   Attendee: { AttendeeId: string; JoinToken: string };
 }
 
-/** The cobrowse SDK session (`new sdk.DefaultCobrowseSession(...)`), as far as Touchpoint uses it. */
-export interface CobrowseSdkSession {
+/** The Live Sync for agents SDK session (`new sdk.DefaultLiveSyncAgentSession(...)`), as far as Touchpoint uses it. */
+export interface LiveSyncAgentSdkSession {
   /** Connects to signaling. */
   start: () => Promise<void>;
   /** Starts streaming this page. */
@@ -38,34 +38,34 @@ export interface CobrowseSdkSession {
   onSessionStopped?: (callback: (event: { reason?: string }) => void) => void;
 }
 
-/** The part of the cobrowse SDK Touchpoint uses. */
-export interface CobrowseSdk {
-  /** The cobrowse session class. */
-  DefaultCobrowseSession: new (options: {
+/** The part of the Live Sync for agents SDK Touchpoint uses. */
+export interface LiveSyncAgentSdk {
+  /** The Live Sync for agents session class. */
+  DefaultLiveSyncAgentSession: new (options: {
     connectionData: unknown;
-  }) => CobrowseSdkSession;
+  }) => LiveSyncAgentSdkSession;
 }
 
 /**
- * Cobrowse on a chat contact. The StartChatContact proxy must request
- * `AllowedCapabilities: { Customer: { Cobrowse: "SEND" } }`.
+ * Live Sync for agents on a chat contact. The StartChatContact proxy must request
+ * `AllowedCapabilities: { Customer: { LiveSyncAgent: "SEND" } }`.
  * @category Basics
  */
-export interface ConnectCobrowseConfig {
-  /** The cobrowse SDK, loaded by the host page. Touchpoint does not bundle it. */
-  sdk: CobrowseSdk;
+export interface ConnectLiveSyncAgentConfig {
+  /** The Live Sync for agents SDK, loaded by the host page. Touchpoint does not bundle it. */
+  sdk: LiveSyncAgentSdk;
   /**
    * CSS selectors whose content is masked before the page leaves the browser.
    * Password fields are always masked.
    */
   maskSelectors?: string;
   /**
-   * Advanced: obtains the `COBROWSE` connection yourself, for example when a
+   * Advanced: obtains the `LIVE_SYNC_AGENT` connection yourself, for example when a
    * `customChatClient` keeps the participant token on your backend. Return
-   * CreateParticipantConnection's `Cobrowse.Meeting`. Defaults to calling the
+   * CreateParticipantConnection's `LiveSyncAgent.Meeting`. Defaults to calling the
    * participant service with the chat's participant token.
    */
-  createConnection?: () => Promise<CobrowseMeeting>;
+  createConnection?: () => Promise<LiveSyncAgentMeeting>;
 }
 
 /** Event content type: the agent turned a capability on. */
@@ -76,55 +76,57 @@ export const capabilityDisabledContentType =
   "application/vnd.amazonaws.connect.event.contact.capability.disabled";
 
 /**
- * Whether a capability event's body names cobrowse.
+ * Whether a capability event's body names Live Sync for agents.
  * @param content - the event's `Content`
- * @returns true for `CapabilityType: "Cobrowse"`
+ * @returns true for `CapabilityType: "LiveSyncAgent"`
  */
-export const isCobrowseCapability = (content: unknown): boolean => {
+export const isLiveSyncAgentCapability = (content: unknown): boolean => {
   try {
     const parsed =
       typeof content === "string" ? JSON.parse(content) : (content ?? {});
-    return String(parsed?.CapabilityType ?? "").toLowerCase() === "cobrowse";
+    return (
+      String(parsed?.CapabilityType ?? "").toLowerCase() === "livesyncagent"
+    );
   } catch {
     return false;
   }
 };
 
-/** Where cobrowse stands, in the shape the screen-share UI reads. */
-export interface CobrowseState {
+/** Where Live Sync for agents stands, in the shape the screen-share UI reads. */
+export interface LiveSyncAgentState {
   /** Where sharing stands. */
   state: ScreenShareState;
   /** Set when the last start failed. */
   error?: "failed";
 }
 
-/** Cobrowse for a chat handler: one instance, {@link Cobrowse.reset} between chats. */
-export interface Cobrowse {
+/** The Live Sync for agents state for a chat handler: one instance, {@link LiveSyncAgent.reset} between chats. */
+export interface LiveSyncAgent {
   /** The current state. */
-  getState: () => CobrowseState;
+  getState: () => LiveSyncAgentState;
   /** Listens for state changes; returns the unsubscribe function. */
-  subscribe: (listener: (state: CobrowseState) => void) => () => void;
+  subscribe: (listener: (state: LiveSyncAgentState) => void) => () => void;
   /** Start sharing this page (call from the customer's consent). */
   start: () => Promise<void>;
   /** Stop sharing; the agent can be offered it again while the capability stays on. */
   stop: () => Promise<void>;
-  /** The agent turned cobrowse on or off. */
+  /** The agent turned Live Sync for agents on or off. */
   setCapability: (enabled: boolean) => void;
   /** The chat ended or was reset; clears the capability and any session. */
   reset: () => void;
 }
 
 /**
- * Calls the participant service's CreateParticipantConnection for `COBROWSE` with the
+ * Calls the participant service's CreateParticipantConnection for `LIVE_SYNC_AGENT` with the
  * chat's participant token (bearer auth, no AWS credentials).
  * @param endpoint - the participant service endpoint
  * @param participantToken - the chat's participant token
- * @returns the Chime meeting attendee for cobrowse
+ * @returns the Chime meeting attendee for Live Sync for agents
  */
-export const createCobrowseConnection = async (
+export const createLiveSyncAgentConnection = async (
   endpoint: string,
   participantToken: string,
-): Promise<CobrowseMeeting> => {
+): Promise<LiveSyncAgentMeeting> => {
   const res = await fetch(
     `${endpoint.replace(/\/$/, "")}/participant/connection`,
     {
@@ -133,29 +135,31 @@ export const createCobrowseConnection = async (
         "Content-Type": "application/json",
         "X-Amz-Bearer": participantToken,
       },
-      body: JSON.stringify({ Type: ["COBROWSE"] }),
+      body: JSON.stringify({ Type: ["LIVE_SYNC_AGENT"] }),
     },
   );
   if (!res.ok) {
     throw new Error(
-      `CreateParticipantConnection(COBROWSE) returned ${res.status}`,
+      `CreateParticipantConnection(LIVE_SYNC_AGENT) returned ${res.status}`,
     );
   }
-  const meeting = (await res.json())?.Cobrowse?.Meeting;
+  const meeting = (await res.json())?.LiveSyncAgent?.Meeting;
   if (meeting == null) {
-    throw new Error("No Cobrowse.Meeting: the agent has not enabled cobrowse");
+    throw new Error(
+      "No LiveSyncAgent.Meeting: the agent has not enabled Live Sync for agents",
+    );
   }
-  return meeting as CobrowseMeeting;
+  return meeting as LiveSyncAgentMeeting;
 };
 
 /**
- * Reads whether the agent already turned cobrowse on (DescribeContact
- * `CapabilitiesState.Cobrowse`), for a page that reloads or reconnects mid-session.
+ * Reads whether the agent already turned Live Sync for agents on (DescribeContact
+ * `CapabilitiesState.LiveSyncAgent`), for a page that reloads or reconnects mid-session.
  * @param endpoint - the participant service endpoint
  * @param connectionToken - the chat's connection token
- * @returns true when cobrowse is enabled for the contact
+ * @returns true when Live Sync for agents is enabled for the contact
  */
-export const describeCobrowseEnabled = async (
+export const describeLiveSyncAgentEnabled = async (
   endpoint: string,
   connectionToken: string,
 ): Promise<boolean> => {
@@ -166,28 +170,28 @@ export const describeCobrowseEnabled = async (
   if (!res.ok) {
     throw new Error(`DescribeContact returned ${res.status}`);
   }
-  const state = (await res.json())?.Contact?.CapabilitiesState?.Cobrowse;
+  const state = (await res.json())?.Contact?.CapabilitiesState?.LiveSyncAgent;
   return String(state ?? "").toUpperCase() === "ENABLED";
 };
 
 /**
- * Creates the cobrowse state machine for one chat.
- * @param config - the host's cobrowse configuration
- * @param createConnection - the default way to get the COBROWSE connection
- * @returns the cobrowse instance
+ * Creates the Live Sync for agents state machine for one chat.
+ * @param config - the host's Live Sync for agents configuration
+ * @param createConnection - the default way to get the LIVE_SYNC_AGENT connection
+ * @returns the Live Sync for agents instance
  */
-export const createCobrowse = (
-  config: ConnectCobrowseConfig,
-  createConnection: () => Promise<CobrowseMeeting>,
-): Cobrowse => {
-  let current: CobrowseState = { state: "unavailable" };
-  let session: CobrowseSdkSession | null = null;
+export const createLiveSyncAgent = (
+  config: ConnectLiveSyncAgentConfig,
+  createConnection: () => Promise<LiveSyncAgentMeeting>,
+): LiveSyncAgent => {
+  let current: LiveSyncAgentState = { state: "unavailable" };
+  let session: LiveSyncAgentSdkSession | null = null;
   let capability = false;
   // Bumped on every teardown so a start that resolves late is discarded.
   let generation = 0;
-  const listeners = new Set<(state: CobrowseState) => void>();
+  const listeners = new Set<(state: LiveSyncAgentState) => void>();
 
-  const set = (next: CobrowseState): void => {
+  const set = (next: LiveSyncAgentState): void => {
     current = next;
     listeners.forEach((listener) => listener(next));
   };
@@ -221,7 +225,7 @@ export const createCobrowse = (
       try {
         const meeting = await (config.createConnection ?? createConnection)();
         if (mine !== generation) return;
-        const next = new config.sdk.DefaultCobrowseSession({
+        const next = new config.sdk.DefaultLiveSyncAgentSession({
           connectionData: meeting,
         });
         session = next;
@@ -241,7 +245,10 @@ export const createCobrowse = (
       } catch (error) {
         if (mine !== generation) return;
         // eslint-disable-next-line no-console
-        console.error("[touchpoint] cobrowse failed to start", error);
+        console.error(
+          "[touchpoint] Live Sync for agents failed to start",
+          error,
+        );
         teardown();
         set({
           state: capability ? "available" : "unavailable",

@@ -18,7 +18,7 @@ import {
   type ApplicationResponse,
 } from "./core";
 import { clsx } from "clsx";
-import type { CobrowseState } from "./connect/cobrowse";
+import type { LiveSyncAgentState } from "./connect/liveSyncAgent";
 import { findLastIndex } from "ramda";
 
 import { ProviderStack } from "./ProviderStack";
@@ -308,19 +308,19 @@ const App = forwardRef<AppRef, Props>((props, ref) => {
     ],
   );
 
-  // Cobrowse on a text chat drives the same consent prompt as voice screen share.
+  // Live Sync for agents on a text chat drives the same consent prompt as voice screen share.
   useEffect(() => {
-    const cobrowse = handler.cobrowse;
-    if (cobrowse == null || !chatEnabled) return;
-    const toControl = (next: CobrowseState): ScreenShareControl => ({
+    const liveSyncAgent = handler.liveSyncAgent;
+    if (liveSyncAgent == null || !chatEnabled) return;
+    const toControl = (next: LiveSyncAgentState): ScreenShareControl => ({
       state: next.state,
       error: next.error,
-      start: () => void cobrowse.start(),
-      stop: () => void cobrowse.stop(),
+      start: () => void liveSyncAgent.start(),
+      stop: () => void liveSyncAgent.stop(),
       kind: "page",
     });
-    setScreenShare(toControl(cobrowse.getState()));
-    const unsubscribe = cobrowse.subscribe((next) =>
+    setScreenShare(toControl(liveSyncAgent.getState()));
+    const unsubscribe = liveSyncAgent.subscribe((next) =>
       setScreenShare(toControl(next)),
     );
     return () => {

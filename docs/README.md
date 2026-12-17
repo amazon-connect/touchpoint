@@ -184,17 +184,17 @@ Advanced: a custom chat client (an instance of a class extending [ChatClient](#c
 that replaces the bundled AWS transport, so participant tokens need not reach the
 browser. When provided, `details.participantToken` is optional.
 
-##### cobrowse?
+##### liveSyncAgent?
 
 ```ts
-cobrowse?: ConnectCobrowseConfig;
+liveSyncAgent?: ConnectLiveSyncAgentConfig;
 ```
 
-Let an Amazon Connect agent cobrowse this page during a `text` chat. The agent
+Let an Amazon Connect agent use Live Sync for agents on this page during a `text` chat. The agent
 turns it on from their workspace; the customer is then asked to share. Pass the
-cobrowse SDK your page loads as `cobrowse.sdk`; Touchpoint does not bundle it.
+Live Sync for agents SDK your page loads as `liveSyncAgent.sdk`; Touchpoint does not bundle it.
 Your StartChatContact proxy must request
-`AllowedCapabilities: { Customer: { Cobrowse: "SEND" } }`.
+`AllowedCapabilities: { Customer: { LiveSyncAgent: "SEND" } }`.
 
 ##### globalConfig?
 
@@ -759,6 +759,31 @@ initialContext?: Context;
 
 Context sent with the initial request.
 
+##### initialResponses?
+
+```ts
+initialResponses?: Response[];
+```
+
+Transcript to restore when Touchpoint is created, e.g. after a page reload.
+The responses are shown ahead of the new conversation; Amazon Connect cannot
+resume a closed contact, so a fresh contact is still started and its messages
+are appended below. Read once at creation — later changes are ignored.
+
+Subscribe to the conversation handler to capture the up-to-date transcript,
+store it wherever you like (e.g. `sessionStorage`), and pass it back here.
+Each response carries a `receivedAt` timestamp, so you can drop stale entries
+before restoring. Clear your stored copy when the conversation ends, e.g. from
+[TouchpointConfiguration.onContactEnded](#oncontactended).
+
+###### Example
+
+```typescript
+const initialResponses: Response[] = JSON.parse(
+  sessionStorage.getItem("transcript") ?? "[]",
+);
+```
+
 ##### liveSync?
 
 ```ts
@@ -870,7 +895,7 @@ The subset of [TouchpointConfiguration](#touchpointconfiguration) that can be ch
 Touchpoint is created via [TouchpointInstance.update](#update): purely visual and
 copy settings. Anything that affects the conversation itself (`config`,
 `input`, `languageCode`, `liveSync`, `initializeConversation`,
-`initialContext`, `modalityComponents`, `escalationPhrase`,
+`initialContext`, `initialResponses`, `modalityComponents`, `escalationPhrase`,
 `onContactEnded`) is deliberately excluded.
 
 ---
@@ -2276,6 +2301,17 @@ Defaults to text/plain, text/markdown, application/json, and interactive message
 
 ---
 
+### Response
+
+```ts
+type Response =
+  ApplicationResponse | UserResponse | NoticeResponse | FailureMessage;
+```
+
+A response from the application or the user.
+
+---
+
 ### Copy
 
 Copy configuration
@@ -2435,13 +2471,13 @@ status: Record<AuthenticationStatus, string>;
 
 Status line text, keyed by AuthenticationStatus.
 
-##### cobrowse?
+##### liveSyncAgent?
 
 ```ts
-cobrowse?: object;
+liveSyncAgent?: object;
 ```
 
-Copy for cobrowse on a chat (`config.cobrowse`): the agent sees this page, not the
+Copy for Live Sync for agents on a chat (`config.liveSyncAgent`): the agent sees this page, not the
 whole screen. Optional — an English default is used when omitted.
 
 ###### request

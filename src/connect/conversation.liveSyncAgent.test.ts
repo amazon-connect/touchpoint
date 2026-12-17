@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { Cobrowse, CobrowseSdk } from "./cobrowse";
+import type { LiveSyncAgent, LiveSyncAgentSdk } from "./liveSyncAgent";
 import { createConnectChatConversation } from "./conversation";
 
 type Handlers = Record<string, (event: any) => void>;
@@ -30,8 +30,8 @@ const fakeChatSession = (withCapabilitySubscriptions: boolean) => {
   return { session, handlers };
 };
 
-const sdk: CobrowseSdk = {
-  DefaultCobrowseSession: class {
+const sdk: LiveSyncAgentSdk = {
+  DefaultLiveSyncAgentSession: class {
     start = () => Promise.resolve();
     startShare = () => undefined;
     stopShare = () => Promise.resolve();
@@ -39,7 +39,7 @@ const sdk: CobrowseSdk = {
   },
 };
 
-const event = (contentType: string, capability = "Cobrowse") => ({
+const event = (contentType: string, capability = "LiveSyncAgent") => ({
   data: {
     ContentType: contentType,
     ParticipantRole: "SYSTEM",
@@ -61,16 +61,16 @@ const setup = async (withCapabilitySubscriptions = false) => {
       participantToken: "t-1",
     },
     globalConfig: { endpoint: "https://participant.example" },
-    cobrowse: { sdk },
+    liveSyncAgent: { sdk },
   }) as unknown as {
-    cobrowse: Cobrowse;
+    liveSyncAgent: LiveSyncAgent;
     subscribe: (fn: (responses: unknown[]) => void) => void;
   };
   await vi.waitFor(() => expect(handlers.message).toBeDefined());
   return { handler, handlers };
 };
 
-describe("cobrowse on a Connect chat", () => {
+describe("Live Sync for agents on a Connect chat", () => {
   beforeEach(() => vi.restoreAllMocks());
 
   it("ChatJS 5.x: capability events arrive through onMessage", async () => {
@@ -82,13 +82,13 @@ describe("cobrowse on a Connect chat", () => {
         "application/vnd.amazonaws.connect.event.contact.capability.enabled",
       ),
     );
-    expect(handler.cobrowse.getState().state).toBe("available");
+    expect(handler.liveSyncAgent.getState().state).toBe("available");
     handlers.message(
       event(
         "application/vnd.amazonaws.connect.event.contact.capability.disabled",
       ),
     );
-    expect(handler.cobrowse.getState().state).toBe("unavailable");
+    expect(handler.liveSyncAgent.getState().state).toBe("unavailable");
     // Capability events are not transcript messages.
     expect(responses).toHaveLength(0);
   });
@@ -100,7 +100,7 @@ describe("cobrowse on a Connect chat", () => {
     );
     tagged.data.ParticipantRole = "CUSTOMER";
     handlers.message(tagged);
-    expect(handler.cobrowse.getState().state).toBe("available");
+    expect(handler.liveSyncAgent.getState().state).toBe("available");
   });
 
   it("ignores other capabilities", async () => {
@@ -111,18 +111,18 @@ describe("cobrowse on a Connect chat", () => {
         "Video",
       ),
     );
-    expect(handler.cobrowse.getState().state).toBe("unavailable");
+    expect(handler.liveSyncAgent.getState().state).toBe("unavailable");
   });
 
   it("newer ChatJS: dedicated capability subscriptions work too", async () => {
     const { handler, handlers } = await setup(true);
     handlers.capabilityEnabled(event("ignored"));
-    expect(handler.cobrowse.getState().state).toBe("available");
+    expect(handler.liveSyncAgent.getState().state).toBe("available");
     handlers.capabilityDisabled(event("ignored"));
-    expect(handler.cobrowse.getState().state).toBe("unavailable");
+    expect(handler.liveSyncAgent.getState().state).toBe("unavailable");
   });
 
-  it("the chat ending turns cobrowse off", async () => {
+  it("the chat ending turns Live Sync for agents off", async () => {
     const { handler, handlers } = await setup();
     handlers.message(
       event(
@@ -130,15 +130,15 @@ describe("cobrowse on a Connect chat", () => {
       ),
     );
     handlers.ended({});
-    expect(handler.cobrowse.getState().state).toBe("unavailable");
+    expect(handler.liveSyncAgent.getState().state).toBe("unavailable");
   });
 
-  it("after a reload, picks up cobrowse the agent already turned on", async () => {
+  it("after a reload, picks up Live Sync for agents the agent already turned on", async () => {
     vi.stubGlobal("fetch", () =>
       Promise.resolve(
         new Response(
           JSON.stringify({
-            Contact: { CapabilitiesState: { Cobrowse: "ENABLED" } },
+            Contact: { CapabilitiesState: { LiveSyncAgent: "ENABLED" } },
           }),
         ),
       ),
@@ -146,19 +146,19 @@ describe("cobrowse on a Connect chat", () => {
     const { handler, handlers } = await setup();
     handlers.established({});
     await vi.waitFor(() =>
-      expect(handler.cobrowse.getState().state).toBe("available"),
+      expect(handler.liveSyncAgent.getState().state).toBe("available"),
     );
     vi.unstubAllGlobals();
   });
 
-  it("a failed DescribeContact leaves cobrowse off", async () => {
+  it("a failed DescribeContact leaves Live Sync for agents off", async () => {
     vi.stubGlobal("fetch", () =>
       Promise.resolve(new Response("denied", { status: 403 })),
     );
     const { handler, handlers } = await setup();
     handlers.established({});
     await new Promise((r) => setTimeout(r, 10));
-    expect(handler.cobrowse.getState().state).toBe("unavailable");
+    expect(handler.liveSyncAgent.getState().state).toBe("unavailable");
     vi.unstubAllGlobals();
   });
 });
