@@ -1,4 +1,4 @@
-import type { ApplicationMessage, Context } from "./core";
+import type { ApplicationMessage, Context, Response } from "./core";
 
 export type { MessageStatus } from "./core";
 import { type ComponentType } from "react";
@@ -619,6 +619,25 @@ export interface TouchpointConfiguration {
    */
   initialContext?: Context;
   /**
+   * Transcript to restore when Touchpoint is created, e.g. after a page reload.
+   * The responses are shown ahead of the new conversation; Amazon Connect cannot
+   * resume a closed contact, so a fresh contact is still started and its messages
+   * are appended below. Read once at creation — later changes are ignored.
+   *
+   * Subscribe to the conversation handler to capture the up-to-date transcript,
+   * store it wherever you like (e.g. `sessionStorage`), and pass it back here.
+   * Each response carries a `receivedAt` timestamp, so you can drop stale entries
+   * before restoring. Clear your stored copy when the conversation ends, e.g. from
+   * {@link TouchpointConfiguration.onContactEnded}.
+   * @example
+   * ```typescript
+   * const initialResponses: Response[] = JSON.parse(
+   *   sessionStorage.getItem("transcript") ?? "[]",
+   * );
+   * ```
+   */
+  initialResponses?: Response[];
+  /**
    * Enables liveSync mode of Live Sync. Will automatically set the liveSync flag in the config.
    *
    */
@@ -868,7 +887,7 @@ export enum AddedElement {
  * Touchpoint is created via {@link TouchpointInstance.update}: purely visual and
  * copy settings. Anything that affects the conversation itself (`config`,
  * `input`, `languageCode`, `liveSync`, `initializeConversation`,
- * `initialContext`, `modalityComponents`, `escalationPhrase`,
+ * `initialContext`, `initialResponses`, `modalityComponents`, `escalationPhrase`,
  * `onContactEnded`) is deliberately excluded.
  * @category Basics
  */

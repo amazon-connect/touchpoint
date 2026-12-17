@@ -573,6 +573,57 @@ const touchpoint = await create({
 });
 ```
 
+### Restoring a transcript after reload
+
+Amazon Connect can't resume a closed contact, so a reload starts a new one. To keep
+the visible history, store the transcript yourself and pass it back as
+`initialResponses`: Touchpoint shows it ahead of the new contact's messages. You
+choose where it lives (`sessionStorage`, `localStorage`, your backend) and how long
+it stays valid. Every response has a `receivedAt` timestamp, so stale transcripts
+are easy to discard.
+
+```js
+const KEY = "touchpoint-transcript";
+const MAX_AGE_MS = 30 * 60 * 1000; // ignore transcripts older than 30 minutes
+
+// Restore, dropping anything stored too long ago.
+const stored = JSON.parse(sessionStorage.getItem(KEY) ?? "null");
+const fresh = stored != null && Date.now() - stored.savedAt < MAX_AGE_MS;
+
+const touchpoint = await create({
+  config: {/* … */},
+  initialResponses: fresh ? stored.responses : [],
+  onContactEnded: () => {
+    // The conversation is over: don't restore it next time.
+    sessionStorage.removeItem(KEY);
+  },
+});
+
+// Keep the stored copy up to date. The subscriber is called immediately and on
+// every change with the full list of responses.
+const handler = touchpoint.conversationHandler;
+handler.subscribe((responses) => {
+  if (responses.length === 0) {
+    // Cleared, e.g. by the Restart button or `handler.reset({ clearResponses: true })`.
+    sessionStorage.removeItem(KEY);
+  } else {
+    sessionStorage.setItem(
+      KEY,
+      JSON.stringify({ savedAt: Date.now(), responses }),
+    );
+  }
+});
+```
+
+Notes:
+
+- `initialResponses` is read once, when Touchpoint is created.
+- The conversation ID changes with every new contact, so it isn't a reliable
+  restore key; use timestamps, or store your own session identifier alongside the
+  responses.
+- To end a conversation yourself, call `handler.reset({ clearResponses: true })`;
+  subscribers receive an empty list, which the example above uses to clear storage.
+
 ## Interactive playground
 
 Running the project locally launches an interactive playground covering every

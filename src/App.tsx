@@ -286,6 +286,9 @@ const App = forwardRef<AppRef, Props>((props, ref) => {
   // contact instead, and "external" opens nothing on its own — it renders no UI
   // and only connects Live Sync to the provided contact ID.
   const chatEnabled = configuration.input === "text";
+  // Read once: restoring a transcript only makes sense at creation, and later
+  // changes must not rebuild the handler (which would open a new contact).
+  const initialResponsesRef = useRef(configuration.initialResponses);
   const handler = useMemo(
     () =>
       buildConnectHandler(
@@ -294,6 +297,7 @@ const App = forwardRef<AppRef, Props>((props, ref) => {
         configuration.liveSync,
         {
           chatEnabled,
+          initialResponses: initialResponsesRef.current,
         },
       ),
     [

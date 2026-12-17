@@ -66,6 +66,8 @@ export interface ConnectChatConfig {
    * voice-only inputs (`voice`/`voiceMini`), which use a WebRTC contact instead of chat.
    */
   chatEnabled?: boolean;
+  /** Transcript to start with, shown ahead of the new contact's messages. */
+  initialResponses?: Response[];
   /** Whether file attachments are allowed. Attachments are disabled unless this is `true`. */
   attachmentsEnabled?: boolean;
   /** AWS region (e.g., "us-east-1"). Defaults to "us-west-2". */
@@ -499,7 +501,7 @@ export const createConnectChatConversation = (
   const connect = (window as any).connect;
 
   let subscribers: Subscriber[] = [];
-  let responses: Response[] = [];
+  let responses: Response[] = [...(config.initialResponses ?? [])];
   let languageCode: LanguageCode = config.languageCode ?? "en-US";
   let requestOverride: RequestOverride | undefined;
   let chatSession: Record<string, any> | null = null;
