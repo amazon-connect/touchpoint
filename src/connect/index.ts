@@ -21,12 +21,12 @@ export type {
 } from "./conversation";
 export { CONNECTING_INTERIM_MESSAGE, ChatClient } from "./conversation";
 export type {
-  CobrowseMeeting,
-  CobrowseSdk,
-  CobrowseSdkSession,
-  ConnectCobrowseConfig,
-} from "./cobrowse";
-import type { ConnectCobrowseConfig } from "./cobrowse";
+  LiveSyncAgentMeeting,
+  LiveSyncAgentSdk,
+  LiveSyncAgentSdkSession,
+  ConnectLiveSyncAgentConfig,
+} from "./liveSyncAgent";
+import type { ConnectLiveSyncAgentConfig } from "./liveSyncAgent";
 export { loadViewRenderer, viewRendererScriptUrl } from "./viewRenderer";
 
 /**
@@ -98,13 +98,13 @@ export interface ConnectConfig extends DetailsRequestParams {
    */
   customChatClient?: ChatClient;
   /**
-   * Let an Amazon Connect agent cobrowse this page during a `text` chat. The agent
+   * Let an Amazon Connect agent use Live Sync for agents on this page during a `text` chat. The agent
    * turns it on from their workspace; the customer is then asked to share. Pass the
-   * cobrowse SDK your page loads as `cobrowse.sdk`; Touchpoint does not bundle it.
+   * Live Sync for agents SDK your page loads as `liveSyncAgent.sdk`; Touchpoint does not bundle it.
    * Your StartChatContact proxy must request
-   * `AllowedCapabilities: { Customer: { Cobrowse: "SEND" } }`.
+   * `AllowedCapabilities: { Customer: { LiveSyncAgent: "SEND" } }`.
    */
-  cobrowse?: ConnectCobrowseConfig;
+  liveSyncAgent?: ConnectLiveSyncAgentConfig;
   /** @hidden */
   stage?: string;
   /**
@@ -199,7 +199,9 @@ export const buildConnectHandler = (
       ? { customChatClient: config.customChatClient }
       : {}),
     globalConfig,
-    ...(config.cobrowse != null ? { cobrowse: config.cobrowse } : {}),
+    ...(config.liveSyncAgent != null
+      ? { liveSyncAgent: config.liveSyncAgent }
+      : {}),
     ...(liveSync != null
       ? {
           liveSync: {
