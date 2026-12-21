@@ -434,6 +434,128 @@ on the Live Sync node; defining them here is useful for rapid prototyping. To
 notify a Live Sync script that the user reached a step, call
 `touchpoint.sendStep({ stepId, scriptId, apiKey, context })`.
 
+#### WebMCP tools (experimental)
+
+If your page already declares tools through
+[WebMCP](https://developer.chrome.com/docs/ai/webmcp), set
+`liveSync.experimentalWebMcp` and the assistant can call them as Live Sync actions — no second
+declaration:
+
+```js
+const touchpoint = await create({
+  config: {/* … */},
+  input: "voiceMini",
+  liveSync: {
+    deploymentKey: "REPLACE_WITH_DEPLOYMENT_KEY",
+    apiKey: "REPLACE_WITH_API_KEY",
+    experimentalWebMcp: true,
+  },
+});
+```
+
+Both WebMCP APIs are covered — tools registered with
+`document.modelContext.registerTool`, and forms annotated with `toolname` /
+`tooldescription` — and the tool list is kept in step as tools are registered and
+removed. A tool's `name`, `description` and `inputSchema` become the action's
+name, description and schema; invocations are dispatched through
+`executeTool`, so annotated forms keep the browser's own pre-fill and submit
+behaviour. Tools annotated `debugging` are skipped by default.
+
+WebMCP is an origin trial rather than a shipped standard, and this adapter moves with it — which
+is what the `experimental` prefix is telling you. The option is outside the SDK's compatibility
+promise and may change or be withdrawn in a minor release, so pin the version if you build on it.
+
+Adapting is off by default, so turning it on is where you decide that the tools
+your page registers for a browser agent should also be available to the assistant
+your Live Sync application configures. `filter` decides which ones — by name, or
+by the annotations the tool already carries:
+
+```js
+experimentalWebMcp: {
+  // An allowlist: only these become Live Sync actions.
+  filter: (tool) => ["search_flights", "list_flights"].includes(tool.name),
+
+  // Or name the exceptions and adapt the rest:
+  // filter: (tool) => tool.name !== "book_flight",
+
+  // Or go by annotation, e.g. reads only:
+  // filter: (tool) => tool.annotations?.readOnlyHint === true,
+},
+```
+
+The same object carries the rest of the options: `actionName` to namespace the
+adapted actions so they cannot clash with ones you declare by hand, and
+`onToolResult` to receive what each tool returned or threw. Live Sync actions
+have no return channel, so this callback is the only route a tool's output has
+back into the conversation — your page decides what, if anything, to say next:
+
+```js
+liveSync: {
+  deploymentKey: "REPLACE_WITH_DEPLOYMENT_KEY",
+  apiKey: "REPLACE_WITH_API_KEY",
+  experimentalWebMcp: {
+    // Leave anything irreversible to the page's own checkout UI.
+    filter: (tool) => tool.annotations?.consequentialHint !== true,
+    actionName: (tool) => `webmcp_${tool.name}`,
+    onToolResult: ({ action, output, error }) => {
+      if (error == null) {
+        // Tell the assistant what changed, e.g. by pushing a fresh scope.
+        void touchpoint.sendContext({ scopes: [`after_${action}`] });
+      }
+    },
+  },
+},
+```
+
+Actions your page declares through `sendContext` are merged with the adapted
+ones and win on a name clash. For full control — a different context channel, or
+no Touchpoint UI at all — call `adaptWebMcpTools` yourself:
+
+```js
+import { adaptWebMcpTools } from "@amazon-connect-touchpoint/web";
+
+const stop = adaptWebMcpTools((actions) => touchpoint.sendContext({ actions }));
+```
+
+WebMCP is an origin trial in Chrome 149 and later. Where it isn't available the
+adapter finds no registry and does nothing, so the setting is safe to leave on.
+
+##### Without native WebMCP
+
+To have a registry anyway — other browsers, or local development without a trial
+token — install the [W3C polyfill](https://github.com/w3c-oss/webmcp-polyfill)
+before you create Touchpoint. It is a standalone package; Touchpoint neither
+bundles nor requires it:
+
+```js
+import { installWebMCP } from "@w3c/webmcp-polyfill";
+import { create } from "@amazon-connect-touchpoint/web";
+
+// A no-op when the browser already implements WebMCP, or outside a secure context.
+installWebMCP();
+
+const touchpoint = await create({
+  config: {/* … */},
+  input: "voiceMini",
+  liveSync: {
+    deploymentKey: "REPLACE_WITH_DEPLOYMENT_KEY",
+    apiKey: "REPLACE_WITH_API_KEY",
+    experimentalWebMcp: true,
+  },
+});
+```
+
+Two things to know. The adapter looks for the registry when Touchpoint starts and
+does not look again, so install the polyfill first — afterwards is too late. And
+as of 0.2.2 the polyfill implements the imperative API only: `toolname` forms are
+picked up by the browser's own declarative support, so they reach Live Sync only
+where WebMCP is native. Tools you register with `registerTool` work either way.
+
+`document.modelContext` is what the adapter reads; the `navigator.modelContext`
+spelling used by earlier drafts is accepted as a fallback. To point it somewhere
+else entirely — a registry of your own, or a test double — pass
+`experimentalWebMcp: { modelContext }`.
+
 ### External (no UI)
 
 Use `input: "external"` to run Touchpoint with **no rendered UI**. It opens no
@@ -654,6 +776,10 @@ Common entry points:
 - `ConnectConfig` — Amazon Connect Customer connection details.
 - `LiveSyncConnection` / `LiveSyncContextInput` — Live Sync connection and the
   actions / scopes / destinations you advertise to the AI agent.
+- [`adaptWebMcpTools(onActions, options)`](./docs/README.md) /
+  `WebMcpAdapterOptions` — expose the page's
+  [WebMCP](https://developer.chrome.com/docs/ai/webmcp) tools to Live Sync, also
+  reachable as `liveSync.experimentalWebMcp`. Experimental: see the note above.
 
 ## License
 

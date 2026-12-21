@@ -113,6 +113,7 @@ export type {
   LiveSyncContext,
   LiveSyncConfig,
   LiveSyncConnection,
+  LiveSyncWebMcp,
   TouchpointConfiguration,
   LiveSyncCustomAction,
   SendStepParams,
@@ -136,6 +137,15 @@ export {
   type PageForms,
   type AccessibilityInformation,
 } from "./liveSync/analyzePageForms";
+
+export {
+  adaptWebMcpTools,
+  type WebMcpAdapterOptions,
+  type WebMcpModelContext,
+  type WebMcpToolAnnotations,
+  type WebMcpToolDescriptor,
+  type WebMcpToolResult,
+} from "./liveSync/webmcp";
 
 /**
  * Injects some sane default styling for embedded toucbhpoints.

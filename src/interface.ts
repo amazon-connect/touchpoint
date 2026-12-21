@@ -3,6 +3,7 @@ import type { ApplicationMessage, Context, Response } from "./core";
 export type { MessageStatus } from "./core";
 import { type ComponentType } from "react";
 import type { InteractiveElementInfo } from "./liveSync/analyzePageForms";
+import type { WebMcpAdapterOptions } from "./liveSync/webmcp";
 import type {
   AuthenticationStatus,
   ConnectConfig,
@@ -255,11 +256,46 @@ export interface SendStepParams {
 }
 
 /**
+ * Opt-in, experimental WebMCP support: hand the tools the page already declares through the
+ * [WebMCP](https://developer.chrome.com/docs/ai/webmcp) API to the assistant as Live Sync
+ * custom actions, instead of declaring them a second time.
+ *
+ * WebMCP is itself an origin trial, not a shipped web standard, and this adapter is expected to
+ * change with it — hence the `experimental` prefix on the option. Treat its shape as unstable:
+ * it may change or be withdrawn in a minor release.
+ * @category Live Sync
+ */
+export interface LiveSyncWebMcp {
+  /**
+   * Expose the page's WebMCP tools — imperative (`document.modelContext.registerTool`)
+   * and declarative (`toolname` on a `<form>`) alike — to the assistant as custom
+   * actions, kept in step with the registry as tools come and go. Pass an object to
+   * choose which tools cross over, rename them, or observe what they return.
+   *
+   * Adapted tools are merged with the actions the page declares through
+   * {@link TouchpointInstance.sendContext}, which win on a name clash. Tool output is
+   * not sent to the assistant — Live Sync actions have no return channel — so use
+   * {@link WebMcpAdapterOptions.onToolResult} to decide what it learns next.
+   *
+   * Off by default, so turning it on is where the page decides that tools it registers
+   * for a browser agent are also available to the assistant. Use
+   * {@link WebMcpAdapterOptions.filter} to choose which ones.
+   *
+   * Named for what it is. WebMCP ships behind an origin trial and its API is still moving, so
+   * this option is not covered by the SDK's compatibility promise and may change or disappear
+   * in a minor release. Pin the SDK version if you depend on it.
+   * @defaultValue false
+   */
+  experimentalWebMcp?: boolean | WebMcpAdapterOptions;
+}
+
+/**
  * Configuration for Live Sync: the connection details, plus how the assistant
  * may drive the page (navigation, form filling, custom actions).
  * @category Live Sync
  */
 export type LiveSyncConfig = LiveSyncConnection &
+  LiveSyncWebMcp &
   (
     | {
         /**
