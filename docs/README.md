@@ -2036,10 +2036,55 @@ Optional context data to attach to the step.
 
 ---
 
+### LiveSyncWebMcp
+
+Opt-in, experimental WebMCP support: hand the tools the page already declares through the
+[WebMCP](https://developer.chrome.com/docs/ai/webmcp) API to the assistant as Live Sync
+custom actions, instead of declaring them a second time.
+
+WebMCP is itself an origin trial, not a shipped web standard, and this adapter is expected to
+change with it — hence the `experimental` prefix on the option. Treat its shape as unstable:
+it may change or be withdrawn in a minor release.
+
+#### Properties
+
+##### experimentalWebMcp?
+
+```ts
+experimentalWebMcp?: boolean | WebMcpAdapterOptions;
+```
+
+Expose the page's WebMCP tools — imperative (`document.modelContext.registerTool`)
+and declarative (`toolname` on a `<form>`) alike — to the assistant as custom
+actions, kept in step with the registry as tools come and go. Pass an object to
+choose which tools cross over, rename them, or observe what they return.
+
+Adapted tools are merged with the actions the page declares through
+[TouchpointInstance.sendContext](#sendcontext), which win on a name clash. Tool output is
+not sent to the assistant — Live Sync actions have no return channel — so use
+[WebMcpAdapterOptions.onToolResult](#ontoolresult) to decide what it learns next.
+
+Off by default, so turning it on is where the page decides that tools it registers
+for a browser agent are also available to the assistant. Use
+[WebMcpAdapterOptions.filter](#filter) to choose which ones.
+
+Named for what it is. WebMCP ships behind an origin trial and its API is still moving, so
+this option is not covered by the SDK's compatibility promise and may change or disappear
+in a minor release. Pin the SDK version if you depend on it.
+
+###### Default Value
+
+```ts
+false;
+```
+
+---
+
 ### LiveSyncConfig
 
 ```ts
 type LiveSyncConfig = LiveSyncConnection &
+  LiveSyncWebMcp &
   (
     | {
         automaticContext?: true;
@@ -2189,6 +2234,410 @@ Analyze page forms
 [`PageForms`](#pageforms)
 
 Context and state about all the form elements detected on the page using accessibility APIs.
+
+---
+
+### WebMcpToolAnnotations
+
+Hints a WebMCP tool carries about what calling it does. All are optional and default
+to `false`.
+
+#### Properties
+
+##### readOnlyHint?
+
+```ts
+readOnlyHint?: boolean;
+```
+
+The tool only reads state and has no side effects.
+
+##### consequentialHint?
+
+```ts
+consequentialHint?: boolean;
+```
+
+Calling the tool is significant or hard to reverse, so it warrants confirmation.
+
+##### untrustedContentHint?
+
+```ts
+untrustedContentHint?: boolean;
+```
+
+The tool returns content the page does not control, such as user-generated text.
+
+##### debugging?
+
+```ts
+debugging?: boolean;
+```
+
+The tool exists for developer tooling, so general-purpose agents are expected to
+skip it. [adaptWebMcpTools](#adaptwebmcptools) skips these by default.
+
+---
+
+### WebMcpToolDescriptor
+
+A WebMCP tool as the browser reports it. Only the fields the adapter reads are
+described here; the browser may include more.
+
+#### Properties
+
+##### name
+
+```ts
+name: string;
+```
+
+Tool name, unique within the page. Becomes the Live Sync action name.
+
+##### description?
+
+```ts
+description?: string;
+```
+
+What the tool does and when to call it. Live Sync only advertises actions that have
+a description, so a tool without one is registered for dispatch but not offered to
+the assistant.
+
+##### inputSchema?
+
+```ts
+inputSchema?: any;
+```
+
+JSON Schema for the tool's input. Becomes the Live Sync action schema.
+
+##### outputSchema?
+
+```ts
+outputSchema?: any;
+```
+
+JSON Schema for the tool's output, when the page declares one.
+
+##### annotations?
+
+```ts
+annotations?: WebMcpToolAnnotations;
+```
+
+Hints about the effect of calling the tool.
+
+##### origin?
+
+```ts
+origin?: string;
+```
+
+Origin that registered the tool.
+
+##### source?
+
+```ts
+source?: string;
+```
+
+Which WebMCP API the tool came from.
+
+---
+
+### WebMcpModelContext
+
+The part of the WebMCP registry the adapter uses — `document.modelContext` in Chrome.
+Declared structurally so the adapter compiles without WebMCP type definitions, and so
+a polyfill or a test double can be passed in through
+[WebMcpAdapterOptions.modelContext](#modelcontext).
+
+#### Properties
+
+##### getTools
+
+```ts
+getTools: () =>
+  | WebMcpToolDescriptor[]
+| Promise<WebMcpToolDescriptor[]>;
+```
+
+Lists the tools currently registered on the page.
+
+###### Returns
+
+\| [`WebMcpToolDescriptor`](#webmcptooldescriptor)[]
+\| `Promise`\<[`WebMcpToolDescriptor`](#webmcptooldescriptor)[]\>
+
+##### executeTool
+
+```ts
+executeTool: (tool, input?) => unknown;
+```
+
+Runs one of the tools [WebMcpModelContext.getTools](#gettools) returned, passing the
+input the assistant produced. The result is awaited, so returning a promise and
+returning a value both work.
+
+###### Parameters
+
+###### tool
+
+[`WebMcpToolDescriptor`](#webmcptooldescriptor)
+
+###### input?
+
+`unknown`
+
+###### Returns
+
+`unknown`
+
+##### addEventListener
+
+```ts
+addEventListener: (type, listener) => void;
+```
+
+Subscribes to registry events; the adapter listens for `toolchange`.
+
+###### Parameters
+
+###### type
+
+`string`
+
+###### listener
+
+() => `void`
+
+###### Returns
+
+`void`
+
+##### removeEventListener
+
+```ts
+removeEventListener: (type, listener) => void;
+```
+
+Removes a listener added with [WebMcpModelContext.addEventListener](#addeventlistener).
+
+###### Parameters
+
+###### type
+
+`string`
+
+###### listener
+
+() => `void`
+
+###### Returns
+
+`void`
+
+---
+
+### WebMcpToolResult
+
+The outcome of an adapted WebMCP tool call. Live Sync actions have no return channel,
+so the result is reported here rather than sent to the assistant — see
+[WebMcpAdapterOptions.onToolResult](#ontoolresult).
+
+#### Properties
+
+##### action
+
+```ts
+action: string;
+```
+
+The Live Sync action name the assistant invoked.
+
+##### tool
+
+```ts
+tool: WebMcpToolDescriptor;
+```
+
+The WebMCP tool that ran.
+
+##### input
+
+```ts
+input: unknown;
+```
+
+The input the assistant produced, after Live Sync validated it against the schema.
+
+##### output?
+
+```ts
+output?: unknown;
+```
+
+What the tool returned, when it succeeded. `executeTool` resolves with the JSON
+serialization of the return value, so this is normally a string to be parsed.
+
+##### error?
+
+```ts
+error?: unknown;
+```
+
+Why the tool failed, when it did.
+
+---
+
+### WebMcpAdapterOptions
+
+Options for exposing WebMCP tools to Live Sync as custom actions.
+
+#### Properties
+
+##### filter?
+
+```ts
+filter?: (tool) => boolean;
+```
+
+Chooses which tools to expose to the assistant. Defaults to every tool that is not
+annotated `debugging`.
+
+Select by name, e.g. `(tool) => ["search_flights", "list_flights"].includes(tool.name)`
+for an allowlist or `(tool) => tool.name !== "book_flight"` to name the exceptions,
+or by annotation, e.g. `(tool) => tool.annotations?.readOnlyHint === true` to adapt
+read-only tools only.
+
+###### Parameters
+
+###### tool
+
+[`WebMcpToolDescriptor`](#webmcptooldescriptor)
+
+###### Returns
+
+`boolean`
+
+##### actionName?
+
+```ts
+actionName?: (tool) => string;
+```
+
+Maps a tool to the Live Sync action name the assistant uses. Defaults to the tool's
+own name. Useful to namespace adapted tools, e.g. `` (tool) => `webmcp_${tool.name}` ``.
+Tools that map to a name already taken are skipped.
+
+###### Parameters
+
+###### tool
+
+[`WebMcpToolDescriptor`](#webmcptooldescriptor)
+
+###### Returns
+
+`string`
+
+##### onToolResult?
+
+```ts
+onToolResult?: (result) => void;
+```
+
+Called after each adapted tool call with what the tool returned or threw. Live Sync
+actions return nothing to the assistant, so use this to decide what it should learn
+next — typically pushing a fresh `scopes` / `fields` context, or rendering the
+result on the page.
+
+###### Parameters
+
+###### result
+
+[`WebMcpToolResult`](#webmcptoolresult)
+
+###### Returns
+
+`void`
+
+##### modelContext?
+
+```ts
+modelContext?: WebMcpModelContext | null;
+```
+
+The WebMCP registry to read. Defaults to `document.modelContext`, falling back to
+`navigator.modelContext`. When neither exists the adapter does nothing.
+
+##### retryDelays?
+
+```ts
+retryDelays?: number[];
+```
+
+Delays, in milliseconds, between attempts to advertise the adapted tools. A context
+push fails until Amazon Connect has handed the contact to the application, so the
+adapter retries. Defaults to `[1000, 2000, 4000]`; pass `[]` to disable retries.
+
+---
+
+### adaptWebMcpTools()
+
+```ts
+function adaptWebMcpTools(onActions, options?): () => void;
+```
+
+Exposes the page's WebMCP tools to Live Sync as custom actions, keeping them in step
+with the registry: the adapter reads the tools once, re-reads them on every
+`toolchange`, and calls `onActions` whenever the resulting action list changes.
+
+Experimental, and named so in the configuration: WebMCP is behind an origin trial and its API
+is still moving, so this adapter is outside the SDK's compatibility promise and may change or
+be withdrawn in a minor release.
+
+Usually there is no need to call this directly — set `liveSync.experimentalWebMcp` in the
+Touchpoint configuration and Touchpoint wires it up, merging adapted tools with any
+actions the page declares itself. Call it directly to drive `sendContext` yourself.
+
+#### Parameters
+
+##### onActions
+
+(`actions`) => `void` \| `Promise`\<`void`\>
+
+Called with the full list of adapted actions, handlers included.
+May return a promise; if it rejects, the adapter retries per
+[WebMcpAdapterOptions.retryDelays](#retrydelays).
+
+##### options?
+
+[`WebMcpAdapterOptions`](#webmcpadapteroptions) = `{}`
+
+How to select, name and report on the adapted tools.
+
+#### Returns
+
+A teardown function that stops listening and cancels pending retries.
+
+() => `void`
+
+#### Example
+
+```javascript
+import { adaptWebMcpTools } from "@amazon-connect-touchpoint/web";
+
+const stop = adaptWebMcpTools(
+  (actions) => touchpoint.sendContext({ actions }),
+  {
+    filter: (tool) => tool.annotations?.consequentialHint !== true,
+    onToolResult: ({ action, output }) => {
+      console.log(`${action} returned`, output);
+    },
+  },
+);
+```
 
 ## Other
 

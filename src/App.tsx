@@ -50,6 +50,7 @@ import {
   type ScreenShareControl,
 } from "./components/ScreenShare";
 import { actionHandler } from "./liveSync/actionHandler";
+import { adaptWebMcpTools } from "./liveSync/webmcp";
 import { RiveAnimation } from "./components/RiveAnimation";
 import { Main, InputContainer } from "./components/Layout";
 import {
@@ -550,34 +551,55 @@ const App = forwardRef<AppRef, Props>((props, ref) => {
     destinations?: string[];
   }>({ actions: [] });
 
+  // Actions adapted from the page's WebMCP tools, kept apart from the declared ones so
+  // that either side can change without clearing the other.
+  const webMcpActionsRef = useRef<LiveSyncCustomAction[]>([]);
+
+  const pushLiveSyncContext = useCallback((): Promise<void> => {
+    const declared = liveSyncContextRef.current;
+    const declaredNames = new Set(
+      declared.actions.map((action) => action.action),
+    );
+    // Declared actions win a name clash: the page said it explicitly.
+    const actions = [
+      ...declared.actions,
+      ...webMcpActionsRef.current.filter(
+        (action) => !declaredNames.has(action.action),
+      ),
+    ];
+    // Keep the dispatch map for incoming custom actions in sync.
+    pageState.current.customActions = new Map(
+      actions.map((action) => [action.action, action.handler]),
+    );
+    return handler.sendContext({
+      "nlx:vpContext": {
+        actions: actions
+          .filter((action) => action.description != null)
+          .map(({ handler: _handler, ...rest }) => rest),
+        ...(declared.scopes != null ? { scopes: declared.scopes } : {}),
+        ...(declared.fields != null ? { fields: declared.fields } : {}),
+        ...(declared.destinations != null
+          ? { destinations: declared.destinations }
+          : {}),
+      },
+    });
+  }, [handler]);
+
   const sendLiveSyncContext = useCallback(
     (context: LiveSyncContextInput) => {
-      const next = {
+      liveSyncContextRef.current = {
         actions: context.actions ?? liveSyncContextRef.current.actions,
         scopes: context.scopes ?? liveSyncContextRef.current.scopes,
         fields: context.fields ?? liveSyncContextRef.current.fields,
         destinations:
           context.destinations ?? liveSyncContextRef.current.destinations,
       };
-      liveSyncContextRef.current = next;
-      // Keep the dispatch map for incoming custom actions in sync.
-      pageState.current.customActions = new Map(
-        next.actions.map((action) => [action.action, action.handler]),
-      );
-      void handler.sendContext({
-        "nlx:vpContext": {
-          actions: next.actions
-            .filter((action) => action.description != null)
-            .map(({ handler: _handler, ...rest }) => rest),
-          ...(next.scopes != null ? { scopes: next.scopes } : {}),
-          ...(next.fields != null ? { fields: next.fields } : {}),
-          ...(next.destinations != null
-            ? { destinations: next.destinations }
-            : {}),
-        },
+      void pushLiveSyncContext().catch(() => {
+        // A context push before Amazon Connect hands the contact to the application is
+        // rejected; the next call carries the same context again.
       });
     },
-    [handler],
+    [pushLiveSyncContext],
   );
 
   useImperativeHandle(ref, () => {
@@ -658,6 +680,26 @@ const App = forwardRef<AppRef, Props>((props, ref) => {
       return actionHandler(handler, configuration.liveSync, pageState);
     }
   }, [configuration.liveSync, handler]);
+
+  const webmcp = configuration.liveSync?.experimentalWebMcp;
+
+  // Adapt the page's WebMCP tools into the Live Sync actions the assistant may invoke.
+  useEffect(() => {
+    if (webmcp == null || webmcp === false) {
+      return;
+    }
+    const stop = adaptWebMcpTools(
+      (actions) => {
+        webMcpActionsRef.current = actions;
+        return pushLiveSyncContext();
+      },
+      webmcp === true ? {} : webmcp,
+    );
+    return () => {
+      stop();
+      webMcpActionsRef.current = [];
+    };
+  }, [webmcp, pushLiveSyncContext]);
 
   const windowSize = configuration.windowSize;
 
