@@ -1283,9 +1283,47 @@ const isWebsocketUrl = (url: string): boolean => {
 
 type Timer = ReturnType<typeof setInterval>;
 
-interface RawApplicationResponsePayload {
-  messages: unknown;
-}
+/**
+ * A single message as the application sends it: a `message` chunk when streaming, or an entry of `messages` otherwise.
+ */
+type RawMessage = Partial<ApplicationMessage> & {
+  text: string;
+  /** Node payload, if configured. */
+  payload?: string;
+  /** Modalities attached to this particular message. */
+  modalities?: ModalityPayloads;
+};
+
+/** Receives a message of the turn. Becomes its own response in the transcript. */
+type OnMessage = (message: RawMessage) => void;
+
+/** Receives turn-level data (`conversationId`, `metadata`, `context`, ...), merged into all of the turn's responses. */
+type OnTurnData = (data: Record<string, any>) => void;
+
+/**
+ * Deliver a reply that arrived whole (non-streamed HTTP, websocket) the way a stream would have:
+ * message by message, then the turn-level data. The reply's own modalities and payload go on the last message.
+ */
+const deliverReply = (
+  reply: any,
+  onMessage: OnMessage,
+  onTurnData: OnTurnData,
+): void => {
+  const { messages, modalities, payload, ...rest } = reply ?? {};
+  const list: RawMessage[] = Array.isArray(messages) ? messages : [];
+  list.forEach((message, i) => {
+    onMessage(
+      i === list.length - 1
+        ? {
+            ...message,
+            modalities: message.modalities ?? modalities,
+            payload: message.payload ?? payload,
+          }
+        : message,
+    );
+  });
+  onTurnData(rest);
+};
 
 const fetchUserMessage = async ({
   fullApplicationUrl,
@@ -1294,6 +1332,8 @@ const fetchUserMessage = async ({
   body,
   stream,
   eventListeners,
+  onMessage,
+  onTurnData,
 }: {
   fullApplicationUrl: string;
   apiKey: string;
@@ -1301,10 +1341,10 @@ const fetchUserMessage = async ({
   body: ApplicationRequest;
   stream: boolean;
   eventListeners: ConversationHandlerEventListeners;
-}): Promise<RawApplicationResponsePayload> => {
-  const streamRequest = async (
-    body: ApplicationRequest,
-  ): Promise<RawApplicationResponsePayload> => {
+  onMessage: OnMessage;
+  onTurnData: OnTurnData;
+}): Promise<void> => {
+  const streamRequest = async (body: ApplicationRequest): Promise<void> => {
     eventListeners.interimMessage.forEach(
       (listener: InterimMessageListener) => {
         listener("Thinking...");
@@ -1330,10 +1370,6 @@ const fetchUserMessage = async ({
     const decoder = new TextDecoder();
     let buffer = "";
 
-    const messages: ApplicationMessage[] = [];
-
-    let finalResponse: Record<string, unknown> = {};
-
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
@@ -1350,7 +1386,7 @@ const fetchUserMessage = async ({
             const candidate = buffer.substring(openBrace, i + 1);
             try {
               const json: {
-                type: "interim" | "message" | "final_response";
+                type: "interim" | "message" | "metadata" | "final_response";
                 [k: string]: any;
               } = JSON.parse(candidate);
 
@@ -1364,15 +1400,21 @@ const fetchUserMessage = async ({
                   );
                 }
               } else if (json.type === "message") {
-                messages.push({
-                  text: json.text,
-                  choices: json.choices ?? [],
-                  multiSelect: json.multiSelect,
-                  messageId: json.messageId,
-                  metadata: json.metadata,
-                });
+                // `type` is the event discriminator here, not the message's own `type`.
+                const { type: _type, ...message } = json;
+                onMessage(message as RawMessage);
+              } else if (json.type === "metadata") {
+                const { type: _type, conversationId, ...metadata } = json;
+                onTurnData({ conversationId, metadata });
               } else if (json.type === "final_response") {
-                finalResponse = json.data;
+                // Its messages and modalities have already been streamed.
+                const {
+                  messages: _messages,
+                  modalities: _modalities,
+                  payload: _payload,
+                  ...rest
+                } = json.data ?? {};
+                onTurnData(rest);
               }
 
               buffer = buffer.substring(i + 1);
@@ -1391,24 +1433,9 @@ const fetchUserMessage = async ({
         listener(undefined);
       },
     );
-    return {
-      ...finalResponse,
-      messages: [
-        ...messages,
-        ...(((finalResponse.messages as ApplicationMessage[]) ?? []).map(
-          (json) => ({
-            text: json.text,
-            choices: json.choices ?? [],
-            multiSelect: json.multiSelect,
-            messageId: json.messageId,
-            metadata: json.metadata,
-          }),
-        ) as ApplicationMessage[]),
-      ],
-    };
   };
   if (stream) {
-    return await streamRequest(body);
+    await streamRequest(body);
   } else {
     const response = await fetch(fullApplicationUrl, {
       method: "POST",
@@ -1425,8 +1452,7 @@ const fetchUserMessage = async ({
     });
     if (!response.ok || response.body == null)
       throw new Error(`HTTP Error: ${response.status}`);
-    const json = await response.json();
-    return json;
+    deliverReply(await response.json(), onMessage, onTurnData);
   }
 };
 
@@ -1547,46 +1573,98 @@ export function createConversation(configuration: Config): ConversationHandler {
     );
   };
 
-  const messageResponseHandler = (response: any): void => {
-    if (response?.messages.length > 0) {
-      const newResponse: Response = {
-        type: ResponseType.Application,
-        receivedAt: new Date().getTime(),
-        payload: {
-          ...response,
-          messages: response.messages.map((message: any) => ({
-            nodeId: message.nodeId,
-            messageId: message.messageId,
-            text: message.text,
-            choices: message.choices ?? [],
-            multiSelect: message.multiSelect,
-          })),
-        },
-      };
-      setState(
-        {
-          responses: [...state.responses, newResponse],
-        },
-        newResponse,
-      );
-      if (response.metadata.hasPendingDataRequest as boolean) {
-        appendStructuredUserResponse({ poll: true });
-        setTimeout(() => {
-          void sendToApplication({
-            request: {
-              structured: {
-                poll: true,
+  /**
+   * Collects one turn of the application's reply into the transcript.
+   *
+   * Every message becomes its own {@link ApplicationResponse} the moment it arrives. Turn-level data
+   * (conversation id, metadata, context, expiration, ...) is merged into all of the turn's responses
+   * whenever it arrives, so the transcript is the same however the reply was delivered.
+   */
+  const createTurn = (): {
+    onMessage: OnMessage;
+    onTurnData: OnTurnData;
+    finish: () => boolean;
+  } => {
+    // Positions of this turn's responses in `state.responses` (the transcript is append-only).
+    const indices: number[] = [];
+    let shared: Partial<ApplicationResponsePayload> = {};
+    let sharedMetadata: Partial<ApplicationResponseMetadata> = {};
+
+    const applyShared = (
+      payload: ApplicationResponsePayload,
+    ): ApplicationResponsePayload => ({
+      ...payload,
+      ...shared,
+      metadata: { uploadUrls: [], ...payload.metadata, ...sharedMetadata },
+    });
+
+    return {
+      onMessage: (message) => {
+        const { payload, modalities, ...applicationMessage } = message;
+        const newResponse: Response = {
+          type: ResponseType.Application,
+          receivedAt: new Date().getTime(),
+          payload: applyShared({
+            messages: [
+              { ...applicationMessage, choices: message.choices ?? [] },
+            ],
+            ...(typeof payload === "string" && payload !== ""
+              ? { payload }
+              : {}),
+            ...(modalities != null ? { modalities } : {}),
+          }),
+        };
+        indices.push(state.responses.length);
+        setState({ responses: [...state.responses, newResponse] }, newResponse);
+      },
+
+      onTurnData: ({ metadata, ...rest }) => {
+        shared = { ...shared, ...rest };
+        sharedMetadata = { ...sharedMetadata, ...metadata };
+        setState({
+          responses: state.responses.map((response, i) =>
+            indices.includes(i) && response.type === ResponseType.Application
+              ? { ...response, payload: applyShared(response.payload) }
+              : response,
+          ),
+        });
+      },
+
+      /**
+       * Settles the turn. Returns `false` if the application sent no messages.
+       */
+      finish: () => {
+        if (indices.length === 0) return false;
+        if (sharedMetadata.hasPendingDataRequest === true) {
+          appendStructuredUserResponse({ poll: true });
+          setTimeout(() => {
+            void sendToApplication({
+              request: {
+                structured: {
+                  poll: true,
+                },
               },
-            },
-          });
-        }, 1500);
-      }
-    } else {
+            });
+          }, 1500);
+        }
+        return true;
+      },
+    };
+  };
+
+  const completeTurn = (turn: { finish: () => boolean }): void => {
+    if (!turn.finish()) {
       Console.warn(
         "Invalid message structure, expected object with field 'messages'.",
       );
       failureHandler();
     }
+  };
+
+  const messageResponseHandler = (response: any): void => {
+    const turn = createTurn();
+    deliverReply(response, turn.onMessage, turn.onTurnData);
+    completeTurn(turn);
   };
 
   let requestOverride: RequestOverride | undefined;
@@ -1645,7 +1723,8 @@ export function createConversation(configuration: Config): ConversationHandler {
       }
     } else {
       try {
-        const json = await fetchUserMessage({
+        const turn = createTurn();
+        await fetchUserMessage({
           fullApplicationUrl: fullApplicationHttpUrl(),
           apiKey: connection?.apiKey ?? "",
           headers: configuration.headers ?? {},
@@ -1654,8 +1733,10 @@ export function createConversation(configuration: Config): ConversationHandler {
             protocol === Protocol.HttpWithStreaming,
           eventListeners,
           body: bodyWithContext,
+          onMessage: turn.onMessage,
+          onTurnData: turn.onTurnData,
         });
-        messageResponseHandler(json);
+        completeTurn(turn);
       } catch (err) {
         Console.warn(err);
         failureHandler();
