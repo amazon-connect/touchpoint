@@ -14,6 +14,7 @@ import { clsx } from "clsx";
 import { type ConnectConversationHandler } from "../connect";
 
 import { useCopy } from "../utils/useCopy";
+import { isSubmitKey } from "../utils/isSubmitKey";
 import { IconButton } from "./ui/IconButton";
 import { useIcons } from "../utils/useIcons";
 import { useTailwindMediaQuery } from "../utils/useTailwindMediaQuery";
@@ -328,7 +329,7 @@ export const Input: FC<InputProps> = ({
               }
             }}
             onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
+              if (isSubmitKey(e.nativeEvent)) {
                 e.preventDefault();
                 submit();
               }
